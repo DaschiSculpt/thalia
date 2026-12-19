@@ -12,6 +12,14 @@
 APPICON ICON DISCARDABLE "winblender.ico"
 BLENDERFILE ICON DISCARDABLE "winblenderfile.ico"
 
+#ifdef BLENDER_LAUNCHER_RC
+  #define BLEN_FILE_DESCRIPTION "Thalia Sculpt Launcher"
+  #define BLEN_ORIGINAL_FILENAME "thalia-launcher.exe"
+#else
+  #define BLEN_FILE_DESCRIPTION "Thalia Sculpt"
+  #define BLEN_ORIGINAL_FILENAME "thalia.exe"
+#endif
+
 IDR_VERSION1 VERSIONINFO
 FILEVERSION BLEN_VER_RC_1, BLEN_VER_RC_2, BLEN_VER_RC_3, BLEN_VER_RC_4
 PRODUCTVERSION BLEN_VER_RC_1, BLEN_VER_RC_2, BLEN_VER_RC_3, BLEN_VER_RC_4
@@ -25,9 +33,9 @@ BEGIN
       VALUE "FileVersion", BLEN_VER_RC_STR
       VALUE "ProductVersion", BLEN_VER_RC_STR
       VALUE "CompanyName", "Thalia Sculpt"
-      VALUE "FileDescription", "Thalia Sculpt"
+      VALUE "FileDescription", BLEN_FILE_DESCRIPTION
       VALUE "LegalCopyright", "GPLv3 (Thalia Sculpt, based on Blender)"
-      VALUE "OriginalFilename", "thalia.exe"
+      VALUE "OriginalFilename", BLEN_ORIGINAL_FILENAME
       VALUE "ProductName", "Thalia Sculpt"
     END
   END
