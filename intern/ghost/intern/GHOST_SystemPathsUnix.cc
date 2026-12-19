@@ -43,7 +43,7 @@ const char *GHOST_SystemPathsUnix::getSystemDir(int /*version*/, const char *ver
 {
   /* no prefix assumes a portable build which only uses bundled scripts */
   if (static_path) {
-    static string system_path = string(static_path) + "/blender/" + versionstr;
+    static string system_path = string(static_path) + "/thalia-sculpt/" + versionstr;
     return system_path.c_str();
   }
 
@@ -53,7 +53,7 @@ const char *GHOST_SystemPathsUnix::getSystemDir(int /*version*/, const char *ver
 const char *GHOST_SystemPathsUnix::getSystemLibsDir(int /*version*/, const char *versionstr) const
 {
   if (static_libs_path) {
-    static string system_libs_path = string(static_libs_path) + "/blender/" + versionstr;
+    static string system_libs_path = string(static_libs_path) + "/thalia-sculpt/" + versionstr;
     return system_libs_path.c_str();
   }
 
@@ -88,7 +88,7 @@ const char *GHOST_SystemPathsUnix::getUserDir(int version, const char *versionst
       last_version = version;
 
       if (home) {
-        user_path = string(home) + "/.blender/" + versionstr;
+        user_path = string(home) + "/.thalia-sculpt/" + versionstr;
       }
       else {
         return nullptr;
@@ -102,12 +102,12 @@ const char *GHOST_SystemPathsUnix::getUserDir(int version, const char *versionst
     last_version = version;
 
     if (home) {
-      user_path = string(home) + "/blender/" + versionstr;
+      user_path = string(home) + "/thalia-sculpt/" + versionstr;
     }
     else {
       home = home_dir_get();
       if (home) {
-        user_path = string(home) + "/.config/blender/" + versionstr;
+        user_path = string(home) + "/.config/thalia-sculpt/" + versionstr;
       }
       else {
         return nullptr;

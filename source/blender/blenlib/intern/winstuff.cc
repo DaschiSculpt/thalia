@@ -115,7 +115,7 @@ static bool register_blender_prog_id(const char *prog_id,
         hkey_progid, "AppUserModelId", 0, REG_SZ, (BYTE *)prog_id, strlen(prog_id) + 1);
   }
   if (lresult != ERROR_SUCCESS) {
-    registry_error(root, "Unable to register Blender App Id");
+    registry_error(root, "Unable to register Thalia Sculpt App Id");
     return false;
   }
 
@@ -151,7 +151,7 @@ static bool register_blender_prog_id(const char *prog_id,
     RegCloseKey(hkey_progid);
   }
   if (lresult != ERROR_SUCCESS) {
-    registry_error(root, "Unable to register Blender App Id");
+    registry_error(root, "Unable to register Thalia Sculpt App Id");
     return false;
   }
 
@@ -172,7 +172,7 @@ static bool register_blender_prog_id(const char *prog_id,
     RegCloseKey(hkey_progid);
   }
   if (lresult != ERROR_SUCCESS) {
-    registry_error(root, "Unable to register Blender App Id");
+    registry_error(root, "Unable to register Thalia Sculpt App Id");
     return false;
   }
   return true;
@@ -202,18 +202,18 @@ bool BLI_windows_register_blend_extension(const bool all_users)
   }
 
   /* Replace the actual app name with the wrapper. */
-  blender_app = strstr(blender_path, "blender.exe");
+  blender_app = strstr(blender_path, "thalia.exe");
   if (!blender_app) {
     return false;
   }
-  strcpy(blender_app, "blender-launcher.exe");
+  strcpy(blender_app, "thalia-launcher.exe");
 
   if (!open_registry_hive(all_users, &root)) {
     return false;
   }
 
   if (!register_blender_prog_id(prog_id, blender_path, friendly_name, all_users)) {
-    registry_error(root, "Unable to register Blender file type");
+    registry_error(root, "Unable to register Thalia Sculpt file type");
     return false;
   }
 
@@ -224,7 +224,7 @@ bool BLI_windows_register_blend_extension(const bool all_users)
     lresult = RegSetValueEx(hkey, nullptr, 0, REG_SZ, (BYTE *)prog_id, strlen(prog_id) + 1);
 
     if (lresult != ERROR_SUCCESS) {
-      registry_error(root, "Unable to register Blender file type");
+      registry_error(root, "Unable to register Thalia Sculpt file type");
       RegCloseKey(hkey);
       return false;
     }
@@ -241,7 +241,7 @@ bool BLI_windows_register_blend_extension(const bool all_users)
                              &dwd);
 
     if (lresult != ERROR_SUCCESS) {
-      registry_error(root, "Unable to register Blender file type");
+      registry_error(root, "Unable to register Thalia Sculpt file type");
       RegCloseKey(hkey);
       return false;
     }
@@ -250,7 +250,7 @@ bool BLI_windows_register_blend_extension(const bool all_users)
   }
 
   if (lresult != ERROR_SUCCESS) {
-    registry_error(root, "Unable to register Blender file type");
+    registry_error(root, "Unable to register Thalia Sculpt file type");
     return false;
   }
 

@@ -68,7 +68,12 @@ def blender_extract_info(blender_bin: str) -> Dict[str, str]:
     blender_version_text = ""
 
     for l in blender_version_output.split("\n"):
-        if l.startswith("Blender "):
+        if l.startswith("Thalia Sculpt "):
+            if blender_version_text == "":
+                blender_version_text = l
+            # Remove `Thalia Sculpt` prefix.
+            blender_version = l[len("Thalia Sculpt "):].strip()
+        elif l.startswith("Blender "):
             if blender_version_text == "":
                 blender_version_text = l
             # Remove `Blender` prefix.
@@ -106,31 +111,27 @@ def man_page_from_blender_help(fh: TextIO, blender_bin: str, verbose: bool) -> N
 
     # Header Content.
     fh.write(
-        '.TH "BLENDER" "1" "{:s}" "Blender {:s}"\n'.format(
+        '.TH "THALIA" "1" "{:s}" "Thalia Sculpt {:s}"\n'.format(
             blender_info["date"], blender_info["version"].replace(".", "\\&.")
         )
     )
 
     fh.write(r"""
 .SH NAME
-blender \- a full-featured 3D application""")
+thalia \- a 3D application based on Blender""")
 
     fh.write(r"""
 .SH SYNOPSIS
-.B blender [args ...] [file] [args ...]""")
+.B thalia [args ...] [file] [args ...]""")
 
     fh.write(r"""
 .br
 .SH DESCRIPTION
 .PP
-.B blender
-is a full-featured 3D application. It supports the entirety of the 3D pipeline - """
-             """modeling, rigging, animation, simulation, rendering, compositing, motion tracking, and video editing.
+.B thalia
+is a 3D application based on Blender.
 
-Use Blender to create 3D images and animations, films and commercials, content for games, """
-             r"""architectural and industrial visualizations, and scientific visualizations.
-
-https://www.blender.org""")
+https://github.com/DaschiSculpt/thalia""")
 
     fh.write(r"""
 .SH OPTIONS""")

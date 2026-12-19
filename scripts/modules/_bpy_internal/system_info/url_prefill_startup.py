@@ -24,29 +24,19 @@ def url_from_blender() -> str:
 
     print("Collecting system information...")
 
-    query_params = {"type": "bug_report", "project": "blender"}
-
-    query_params["os"] = "{:s} {:d} Bits".format(
+    os_info = "{:s} {:d} Bits".format(
         platform.platform(),
         struct.calcsize("P") * 8,
-    )
-
-    # There doesn't appear to be a easy way to collect GPU information in Python
-    # if Blender isn't opening and we can't import the GPU module.
-    # So just tell users to follow a written guide.
-    query_params["gpu"] = (
-        "Follow our guide to collect this information:\n"
-        "https://developer.blender.org/docs/handbook/bug_reports/making_good_bug_reports/collect_system_information/"
     )
 
     os_type = platform.system()
     script_directory = Path(__file__).parent.resolve()
     if os_type == "Darwin":  # macOS appears as Darwin.
-        blender_bin = script_directory.joinpath("../../../../../../MacOS/Blender")
+        blender_bin = script_directory.joinpath("../../../../../../MacOS/Thalia")
     elif os_type == "Windows":
-        blender_bin = script_directory.joinpath("../../../../../Blender.exe")
+        blender_bin = script_directory.joinpath("../../../../../thalia.exe")
     else:  # Linux and other Unix systems.
-        blender_bin = script_directory.joinpath("../../../../../blender")
+        blender_bin = script_directory.joinpath("../../../../../thalia")
 
     try:
         blender_output = subprocess.run(
@@ -68,9 +58,9 @@ def url_from_blender() -> str:
             return unknown_string
         return m.group(1)
 
-    # Gather Blender version information.
+    # Gather Thalia Sculpt version information.
     values: dict[str, str] = {
-        "version": re_group_or_unknown(re.search(r"^Blender (.*)", text, flags=re.MULTILINE)),
+        "version": re_group_or_unknown(re.search(r"^(?:Thalia Sculpt|Blender) (.*)", text, flags=re.MULTILINE)),
         "branch": re_group_or_unknown(re.search(r"^\s+build branch: (.*)", text, flags=re.MULTILINE)),
         "commit_date": re_group_or_unknown(re.search(r"^\s+build commit date: (.*)", text, flags=re.MULTILINE)),
         "commit_time": re_group_or_unknown(re.search(r"^\s+build commit time: (.*)", text, flags=re.MULTILINE)),
@@ -78,18 +68,28 @@ def url_from_blender() -> str:
     }
 
     if not (set(values.values()) - {unknown_string}):
-        # No valid Blender info could be found.
-        print("Blender did not provide any build information. Blender may be corrupt or blocked from running.")
-        print("Please try reinstalling Blender and double check your anti-virus isn't blocking it from running.")
+        # No valid build info could be found.
+        print("Thalia Sculpt did not provide any build information. Thalia Sculpt may be corrupt or blocked from running.")
+        print("Please try reinstalling Thalia Sculpt and double check your anti-virus isn't blocking it from running.")
         return ""
 
-    query_params["broken_version"] = (
+    broken_version = (
         "{version:s}, branch: {branch:s}, commit date: {commit_date:s} {commit_time:s}, hash `{build_hash:s}`".format(
             **values,
         )
     )
 
-    return "https://redirect.blender.org/?{:s}".format(urllib.parse.urlencode(query_params))
+    body = (
+        "**System Information**\n"
+        f"Operating system: {os_info}\n"
+        "Graphics card: <please fill in>\n\n"
+        "**Thalia Sculpt Version**\n"
+        f"Broken: {broken_version}\n"
+    )
+
+    return "https://github.com/DaschiSculpt/thalia/issues/new?{:s}".format(
+        urllib.parse.urlencode({"body": body})
+    )
 
 
 def main() -> int:

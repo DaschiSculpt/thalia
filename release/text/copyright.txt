@@ -1,4 +1,9 @@
 
+  Thalia Sculpt is an independent, modified fork based on Blender, and is not
+  affiliated with or endorsed by the Blender Foundation.
+  It is subject to the GNU GPL license, which is part of this download.
+
+  Original Blender copyright notice:
   This version of Blender has been originally released at www.blender.org.
   It is subject to the GNU GPL license, which is part of this download.
 

@@ -114,3 +114,5 @@ scripts/modules/_bpy_internal/assets/remote_library/*_openapi.py linguist-genera
 
 # Store custom/modified fork assets directly in Git instead of Git LFS
 assets/brushes/essentials_brushes-mesh_sculpt.blend !filter !diff !merge -text
+release/darwin/Blender.app/Contents/Resources/blender_icon_legacy.icns !filter !diff !merge -text
+release/darwin/Blender.app/Contents/Resources/Blender_Legacy_Document_Icon.icns !filter !diff !merge -text

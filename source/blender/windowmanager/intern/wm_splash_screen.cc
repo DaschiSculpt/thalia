@@ -36,7 +36,6 @@
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
-#include "ED_datafiles.h"
 #include "ED_screen.hh"
 
 #include "RNA_access.hh"
@@ -136,16 +135,17 @@ static void wm_block_splash_image_roundcorners_add(ImBuf *ibuf)
   }
 }
 
-/* Composite the Blender logo over a project splash image. */
+/* Composite the app logo over a project splash image. */
 static void wm_project_splash_logo_add(ImBuf *ibuf)
 {
   /* Magic numbers match logo positioning and size in default splash image. */
-  ImBuf *logo = ui::svg_icon_bitmap(ICON_BLENDER_LOGO_LARGE, ibuf->x * 0.127f, false);
+  ImBuf *logo = ui::svg_icon_bitmap(ICON_BLENDER_LOGO_LARGE, ibuf->x * 0.127f, true);
   if (logo == nullptr) {
     return;
   }
 
-  /* The monochrome logo has alpha in all channels, un-premultiply to get white with alpha. */
+  /* The multicolor logo is premultiplied by #svg_icon_bitmap, un-premultiply for #IMB_rectblend.
+   */
   IMB_unpremultiply_alpha(logo);
 
   /* Rows are stored bottom to top. */
@@ -258,13 +258,6 @@ static ImBuf *wm_block_splash_image(const Main *bmain, int width, int *r_height)
     if (custom_splash_path) {
       ibuf = IMB_load_image_from_filepath(custom_splash_path, ImBufFlags::ByteData);
     }
-  }
-
-  if (ibuf == nullptr) {
-    const uchar *splash_data = reinterpret_cast<const uchar *>(datatoc_splash_png);
-    size_t splash_data_size = datatoc_splash_png_size;
-    ibuf = IMB_load_image_from_memory(
-        splash_data, splash_data_size, ImBufFlags::ByteData, "<splash screen>");
   }
 
   if (ibuf) {
@@ -388,6 +381,46 @@ static int is_using_macos_rosetta()
 }
 #endif /* __APPLE__ */
 
+static void wm_block_add_brand_header(
+    ui::Block *block,
+    ui::Layout &layout,
+    const float logo_size,
+    const bool show_project_menu = false,
+    const std::optional<std::string> &project_name = std::nullopt)
+{
+  ui::Layout &outer_row = layout.row(false);
+
+  ui::Layout &header_row = outer_row.row(false);
+  header_row.alignment_set(ui::LayoutAlign::Left);
+
+#ifndef WITH_HEADLESS
+  if (ImBuf *logo_ibuf = ui::svg_icon_bitmap(ICON_BLENDER_LOGO_LARGE, logo_size, true)) {
+    uiDefButImage(block, logo_ibuf, 0, 0, logo_ibuf->x, logo_ibuf->y, nullptr);
+    header_row.separator(0.4f);
+  }
+#else
+  UNUSED_VARS(block, logo_size);
+#endif /* !WITH_HEADLESS */
+
+  ui::Layout &title_col = header_row.column(true);
+  title_col.separator(0.9f);
+  uiItemL_ex(&title_col, IFACE_("Thalia Sculpt"), ICON_NONE, true, false);
+  const std::string based_on = std::string(IFACE_("Based on Blender ")) +
+                               BKE_blender_version_string();
+  title_col.label(based_on, ICON_NONE);
+
+  if (show_project_menu) {
+    outer_row.separator_spacer();
+    ui::Layout &project_col = outer_row.column(true);
+    project_col.alignment_set(ui::LayoutAlign::Right);
+    project_col.separator(0.9f);
+    project_col.menu("WM_MT_splash_project",
+                     project_name ? StringRef(*project_name) :
+                                    CTX_IFACE_(BLT_I18NCONTEXT_EDITOR_PREFERENCES, "Project"),
+                     ICON_PROJECT);
+  }
+}
+
 static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*arg*/)
 {
   const uiStyle *style = ui::style_get_dpi();
@@ -407,8 +440,7 @@ static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*
   /* Would be nice to support caching this, so it only has to be re-read (and likely resized) on
    * first draw or if the image changed. */
   ImBuf *ibuf = wm_block_splash_image(CTX_data_main(C), splash_width, &splash_height);
-  /* This should never happen, if it does - don't crash. */
-  if (ibuf) [[likely]] {
+  if (ibuf) {
     ui::Button *but = uiDefButImage(
         block, ibuf, 0, 0.5f * U.widget_unit, splash_width, splash_height, nullptr);
 
@@ -421,21 +453,21 @@ static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*
   }
 
   /* Banner image passed through the environment, to overlay on the splash and
-   * indicate a custom Blender version. Transparency can be used. To replace the
+   * indicate a custom build. Transparency can be used. To replace the
    * full splash screen, see BLENDER_CUSTOM_SPLASH. */
-  int banner_width = 0;
-  int banner_height = 0;
-  ImBuf *bannerbuf = wm_block_splash_banner_image(
-      &banner_width, &banner_height, splash_width, splash_height);
-  if (bannerbuf) {
-    ui::Button *banner_but = uiDefButImage(
-        block, bannerbuf, 0, 0.5f * U.widget_unit, banner_width, banner_height, nullptr);
+  if (ibuf && splash_height > 0) {
+    int banner_width = 0;
+    int banner_height = 0;
+    ImBuf *bannerbuf = wm_block_splash_banner_image(
+        &banner_width, &banner_height, splash_width, splash_height);
+    if (bannerbuf) {
+      ui::Button *banner_but = uiDefButImage(
+          block, bannerbuf, 0, 0.5f * U.widget_unit, banner_width, banner_height, nullptr);
 
-    button_func_set(banner_but, [block](bContext &C) { wm_block_splash_close(&C, block); });
+      button_func_set(banner_but, [block](bContext &C) { wm_block_splash_close(&C, block); });
+    }
   }
 
-  /* Floating project menu over the bottom right of the splash image, if a project is active or
-   * there are recent projects. */
   const std::optional<std::string> project_name = BKE_blender_project_read_callback(
       CTX_data_main(C), [](const bke::BlenderProject *project) -> std::optional<std::string> {
         if (project == nullptr) {
@@ -443,7 +475,8 @@ static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*
         }
         return project->get_name();
       });
-  if (project_name || !BKE_blender_project_recent_get().is_empty()) {
+  const bool show_project_menu = project_name || !BKE_blender_project_recent_get().is_empty();
+  if (ibuf && show_project_menu) {
     const int project_margin = UI_UNIT_X / 2;
     const int project_width = UI_UNIT_X * 8;
     ui::Layout &project_layout = ui::block_layout(block,
@@ -472,6 +505,13 @@ static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*
                                         UI_SCALE_FAC * 110,
                                         0,
                                         style);
+
+  if (ibuf == nullptr) {
+    wm_block_add_brand_header(
+        block, layout, 0.115f * splash_width, show_project_menu, project_name);
+    layout.separator(0.2f);
+    layout.separator(1.2f, ui::LayoutSeparatorType::Line);
+  }
 
   MenuType *mt;
 
@@ -532,7 +572,7 @@ static ui::Block *wm_block_splash_create(bContext *C, ARegion *region, void * /*
   }
 #endif
 
-  block_bounds_set_centered(block, 0);
+  block_bounds_set_centered(block, ibuf ? 0 : layout_margin_x);
 
   return block;
 }
@@ -582,32 +622,11 @@ static ui::Block *wm_block_about_create(bContext *C, ARegion *region, void * /*a
                                         0,
                                         style);
 
-/* Blender logo. */
-#ifndef WITH_HEADLESS
-  constexpr bool show_color = false;
-  const float size = 0.2f * dialog_width;
-
-  ImBuf *ibuf = ui::svg_icon_bitmap(ICON_BLENDER_LOGO_LARGE, size, show_color);
-
-  if (ibuf) {
-    const bTheme *btheme = ui::theme::theme_get();
-    const uchar *color = btheme->tui.wcol_menu_back.text_sel;
-
-    /* The top margin. */
-    layout.row(false).separator(0.2f);
-
-    /* The logo image. */
-    layout.row(false).alignment_set(ui::LayoutAlign::Left);
-    uiDefButImage(block, ibuf, 0, U.widget_unit, ibuf->x, ibuf->y, show_color ? nullptr : color);
-
-    /* Padding below the logo. */
-    layout.row(false).separator(2.7f);
-  }
-#endif /* !WITH_HEADLESS */
+  wm_block_add_brand_header(block, layout, 0.125f * dialog_width);
+  layout.separator(0.2f);
+  layout.separator(1.2f, ui::LayoutSeparatorType::Line);
 
   ui::Layout &col = layout.column(true);
-
-  uiItemL_ex(&col, IFACE_("Blender"), ICON_NONE, true, false);
 
   MenuType *mt = WM_menutype_find("WM_MT_splash_about", true);
   if (mt) {
@@ -630,9 +649,9 @@ static wmOperatorStatus wm_splash_about_invoke(bContext *C,
 
 void WM_OT_splash_about(wmOperatorType *ot)
 {
-  ot->name = "About Blender";
+  ot->name = "About Thalia Sculpt";
   ot->idname = "WM_OT_splash_about";
-  ot->description = "Open a window with information about Blender";
+  ot->description = "Open a window with information about Thalia Sculpt";
 
   ot->invoke = wm_splash_about_invoke;
   ot->poll = WM_operator_winactive;

@@ -49,15 +49,15 @@
                 Control="Finish" 
                 Event="DoAction" 
                 Value="LaunchBrowser">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
-            <ProgressText Action="RegisterBlender">Registering Blender</ProgressText>
+            <ProgressText Action="RegisterBlender">Registering Thalia Sculpt</ProgressText>
         </UI>
-        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Learn how to support Blender" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Visit Thalia Sculpt on GitHub" />
         <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
         <SetProperty Id="REINSTALLMODE" Value="amus" Before="FindRelatedProducts" Sequence="first">NOT REINSTALLMODE</SetProperty>
         
         <UIRef Id="WixUI_ErrorProgressText" />
         <CustomAction Id="LaunchBrowser"
-             ExeCommand="explorer.exe &quot;https://fund.blender.org/?utm_source=blender-$(var.CPACK_PACKAGE_VERSION)-installer-msi&quot;"
+             ExeCommand="explorer.exe &quot;https://github.com/DaschiSculpt/thalia&quot;"
              Directory="INSTALL_ROOT"
               Return="asyncNoWait" >
            REMOVE="ALL"
@@ -65,13 +65,13 @@
         <CustomAction Id="RegisterBlender" 
                       Impersonate="no"
                       Execute="deferred"
-                      FileKey="CM_FP_Blender.blender_launcher.exe"
+                      FileKey="CM_FP_Blender.thalia_launcher.exe"
                       ExeCommand="--register-allusers"
                       Return="ignore" />
         <CustomAction Id="UnRegisterBlender" 
                       Impersonate="no"
                       Execute="deferred"
-                      FileKey="CM_FP_Blender.blender_launcher.exe"
+                      FileKey="CM_FP_Blender.thalia_launcher.exe"
                       ExeCommand="--unregister-allusers"
                       Return="ignore" />
         <InstallExecuteSequence>

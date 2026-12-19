@@ -57,10 +57,10 @@ BLENDER_DIR = ""
 # -----------------------------------------------------------------------------
 # Path Constants
 
-# These files are included along side a portable Blender installation.
-BLENDER_DESKTOP = "blender.desktop"
+# These files are included along side a portable Thalia Sculpt installation.
+BLENDER_DESKTOP = "thalia.desktop"
 # The target binary.
-BLENDER_FILENAME = "blender"
+BLENDER_FILENAME = "thalia"
 # The target binary (thumbnailer).
 BLENDER_THUMBNAILER_FILENAME = "blender-thumbnailer"
 
@@ -165,7 +165,7 @@ def handle_bin(do_register: bool, all_users: bool) -> str | None:
 
 
 def handle_desktop_file(do_register: bool, all_users: bool) -> str | None:
-    # `cp ./blender.desktop ~/.local/share/applications/`
+    # `cp ./thalia.desktop ~/.local/share/applications/`
 
     filename = BLENDER_DESKTOP
 
@@ -199,7 +199,7 @@ def handle_desktop_file(do_register: bool, all_users: bool) -> str | None:
     with open(filepath_desktop_src, "r", encoding="utf-8") as fh:
         data = fh.read()
 
-    data = data.replace("\nExec=blender %f\n", "\nExec={:s} %f\n".format(BLENDER_BIN))
+    data = data.replace("\nExec=thalia %f\n", "\nExec={:s} %f\n".format(BLENDER_BIN))
 
     with open(filepath_desktop_dst, "w", encoding="utf-8") as fh:
         fh.write(data)
@@ -207,7 +207,7 @@ def handle_desktop_file(do_register: bool, all_users: bool) -> str | None:
 
 
 def handle_thumbnailer(do_register: bool, all_users: bool) -> str | None:
-    filename = "blender.thumbnailer"
+    filename = "thalia.thumbnailer"
 
     if all_users:
         base_dir = os.path.join(SYSTEM_PREFIX, "share")
@@ -306,7 +306,7 @@ def handle_mime_association_xml(do_register: bool, all_users: bool) -> str | Non
             fh.write("""<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">\n""")
             fh.write("""  <mime-type type="{:s}">\n""".format(BLENDER_MIME))
             # NOTE: not using a trailing full-stop seems to be the convention here.
-            fh.write("""    <comment>Blender scene</comment>\n""")
+            fh.write("""    <comment>Thalia Sculpt scene</comment>\n""")
             fh.write("""    <glob pattern="*.blend"/>\n""")
             # TODO: this doesn't seem to work, GNOME's Nautilus & KDE's Dolphin
             # already have a file-type icon for this so we might consider this low priority.
@@ -326,7 +326,7 @@ def handle_mime_association_xml(do_register: bool, all_users: bool) -> str | Non
 
 
 def handle_mime_association_default(do_register: bool, all_users: bool) -> str | None:
-    # `xdg-mime default blender.desktop application/x-blender`
+    # `xdg-mime default thalia.desktop application/x-blender`
 
     if VERBOSE:
         sys.stdout.write("- {:s} mime type as default\n".format(
@@ -348,7 +348,7 @@ def handle_mime_association_default(do_register: bool, all_users: bool) -> str |
 
 
 def handle_icon(do_register: bool, all_users: bool) -> str | None:
-    filename = "blender.svg"
+    filename = "thalia.svg"
     if all_users:
         base_dir = os.path.join(SYSTEM_PREFIX, "share")
     else:

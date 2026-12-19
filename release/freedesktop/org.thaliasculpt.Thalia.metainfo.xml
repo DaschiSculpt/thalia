@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop">
+    <id>org.thaliasculpt.Thalia</id>
+    <launchable type="desktop-id">thalia.desktop</launchable>
+    <name>Thalia Sculpt</name>
+    <summary>3D application based on Blender</summary>
+    <metadata_license>CC0-1.0</metadata_license>
+    <project_license>GPL-3.0</project_license>
+    <description>
+        <p>
+            Thalia Sculpt is a 3D application based on Blender.
+        </p>
+    </description>
+    <url type="homepage">https://github.com/DaschiSculpt/thalia</url>
+    <url type="bugtracker">https://github.com/DaschiSculpt/thalia/issues</url>
+    <url type="vcs-browser">https://github.com/DaschiSculpt/thalia</url>
+    <content_rating type="oars-1.1" />
+</component>

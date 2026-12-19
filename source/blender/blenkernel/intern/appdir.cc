@@ -217,12 +217,11 @@ void BKE_appdir_folder_caches(MutableCStr path)
   }
 
 #ifdef WIN32
-  BLI_path_join(
-      path, caches_root_path->c_str(), "Blender Foundation", "Blender", "Cache", SEP_STR);
+  BLI_path_join(path, caches_root_path->c_str(), "Thalia Sculpt", "Cache", SEP_STR);
 #elif defined(__APPLE__)
-  BLI_path_join(path, caches_root_path->c_str(), "Blender", SEP_STR);
+  BLI_path_join(path, caches_root_path->c_str(), "Thalia Sculpt", SEP_STR);
 #else /* __linux__ */
-  BLI_path_join(path, caches_root_path->c_str(), "blender", SEP_STR);
+  BLI_path_join(path, caches_root_path->c_str(), "thalia-sculpt", SEP_STR);
 #endif
 }
 

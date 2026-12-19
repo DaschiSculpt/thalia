@@ -229,7 +229,9 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
           BLI_rcti_cent_x(&butrect) - (icon_size / 2),
           BLI_rcti_cent_y(&butrect) - (icon_size / 2),
       };
-      BLF_draw_svg_icon(button_icons[i], UNPACK2(xy), icon_size, button_color, 0, false, nullptr);
+      const bool multicolor = (button_icons[i] == ICON_BLENDER);
+      BLF_draw_svg_icon(
+          button_icons[i], UNPACK2(xy), icon_size, button_color, 0, multicolor, nullptr);
     }
 
     GPU_polygon_smooth(false);

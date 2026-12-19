@@ -397,8 +397,8 @@ static void bli_load_symbols()
   if (GetModuleFileNameA(nullptr, pdb_file, sizeof(pdb_file))) {
     /* remove the filename */
     PathRemoveFileSpecA(pdb_file);
-    /* append blender.pdb */
-    PathAppendA(pdb_file, "blender.pdb");
+    /* append thalia.pdb */
+    PathAppendA(pdb_file, "thalia.pdb");
     if (PathFileExistsA(pdb_file)) {
       HMODULE mod = GetModuleHandle(nullptr);
       if (mod) {
@@ -523,7 +523,7 @@ static std::string get_os_info()
 }
 
 /**
- * Retrieve the path to "blender-launcher.exe" if it exists; otherwise, return the current
+ * Retrieve the path to "thalia-launcher.exe" if it exists; otherwise, return the current
  * executable path.
  */
 static bool bli_executable_path_get(LPWSTR path, DWORD size)
@@ -543,20 +543,20 @@ static bool bli_executable_path_get(LPWSTR path, DWORD size)
     return false;
   }
 
-  /* Replace the filename "blender.exe" with "blender-launcher.exe". */
+  /* Replace the filename "thalia.exe" with "thalia-launcher.exe". */
   if (!PathRemoveFileSpecW(executable_path)) {
     /* Failed to remove the file spec. Use the original path. */
     return true;
   }
-  if (!PathAppendW(executable_path, L"blender-launcher.exe")) {
+  if (!PathAppendW(executable_path, L"thalia-launcher.exe")) {
     /* Failed to append the new filename. Use the original path. */
     return true;
   }
 
-  /* Check if "blender-launcher.exe" exists at this path. */
+  /* Check if "thalia-launcher.exe" exists at this path. */
   DWORD attributes = GetFileAttributesW(executable_path);
   if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
-    /* "blender-launcher.exe" does not exist. Use the original executable path. */
+    /* "thalia-launcher.exe" does not exist. Use the original executable path. */
     return true;
   }
 
@@ -625,8 +625,8 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
   config.hInstance = 0;
   config.dwCommonButtons = 0;
   config.pszMainIcon = TD_ERROR_ICON;
-  config.pszWindowTitle = L"Blender";
-  config.pszMainInstruction = L"Blender has stopped working";
+  config.pszWindowTitle = L"Thalia Sculpt";
+  config.pszMainInstruction = L"Thalia Sculpt has stopped working";
   config.pszContent = full_message_16.c_str();
   config.pButtons = buttons;
   config.cButtons = ARRAY_SIZE(buttons);
@@ -679,16 +679,12 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
         return S_FALSE;
       case IDOK: {
         /* Open the bug report form with pre-filled data. */
-        /* clang-format off */
-        std::wstring link =
-            L"https://redirect.blender.org/"
-            L"?type=bug_report"
-            L"&project=blender"
-            L"&os=" + url_encode_wstring(get_os_info()) +
-            L"&gpu=" + url_encode_wstring(data_ptr->gpu_name) +
-            L"&broken_version=" + url_encode_wstring(data_ptr->build_version) +
-            L"&utm_content=crash_dialog";
-        /* clang-format on */
+        const std::string body = "**System Information**\nOperating system: " + get_os_info() +
+                                 "\nGraphics card: " + std::string(data_ptr->gpu_name) +
+                                 "\n\n**Thalia Sculpt Version**\nBroken: " +
+                                 std::string(data_ptr->build_version) + "\n";
+        std::wstring link = L"https://github.com/DaschiSculpt/thalia/issues/new?body=" +
+                            url_encode_wstring(body);
         ShellExecuteW(nullptr, L"open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         return S_FALSE;
       }

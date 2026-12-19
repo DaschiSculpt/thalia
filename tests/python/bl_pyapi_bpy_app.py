@@ -19,11 +19,11 @@ class AppCachedirTest(unittest.TestCase):
     def test_app_cachedir(self) -> None:
         match sys.platform:
             case 'darwin':
-                expect = '$HOME/Library/Caches/Blender/'
+                expect = '$HOME/Library/Caches/Thalia Sculpt/'
             case 'win32':
-                expect = '%USERPROFILE%\\AppData\\Local\\Blender Foundation\\Blender\\Cache\\'
+                expect = '%USERPROFILE%\\AppData\\Local\\Thalia Sculpt\\Cache\\'
             case _:  # Linux or other POSIX-ish system.
-                expect = '$HOME/.cache/blender/'
+                expect = '$HOME/.cache/thalia-sculpt/'
         expect = os.path.expandvars(expect)
 
         self.assertEqual(expect, bpy.app.cachedir)

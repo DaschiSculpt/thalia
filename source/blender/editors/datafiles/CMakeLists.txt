@@ -1084,9 +1084,6 @@ if(WITH_BLENDER)
     data_to_c_simple(../../../../release/datafiles/preview.blend SRC)
     data_to_c_simple(../../../../release/datafiles/preview_grease_pencil.blend SRC)
 
-    # Images.
-    data_to_c_simple(../../../../release/datafiles/splash.png SRC)
-
     unset(SVG_CONTENTS_H)
     unset(SVG_CONTENTS_C)
     unset(SVG_FILENAMES_NOEXT)

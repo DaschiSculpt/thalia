@@ -58,9 +58,9 @@ const char *BKE_appdir_folder_default_or_root() ATTR_WARN_UNUSED_RESULT ATTR_RET
 bool BKE_appdir_folder_documents(char *dir) ATTR_NONNULL(1) ATTR_WARN_UNUSED_RESULT;
 /**
  * Get the user's cache directory, i.e.
- * - Linux: `$HOME/.cache/blender/`
- * - Windows: `%USERPROFILE%\AppData\Local\Blender Foundation\Blender\Cache\`
- * - MacOS: `$HOME/Library/Caches/Blender/`
+ * - Linux: `$HOME/.cache/thalia-sculpt/`
+ * - Windows: `%USERPROFILE%\AppData\Local\Thalia Sculpt\Cache\`
+ * - MacOS: `$HOME/Library/Caches/Thalia Sculpt/`
  *
  * \note In rare cases when the cache directory is inaccessible,
  * the temporary session directory is used with a `.cache/` subdirectory.

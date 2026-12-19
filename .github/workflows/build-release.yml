@@ -80,7 +80,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             TAG_NAME="${GITHUB_REF#refs/tags/}"
           else
-            TAG_NAME="blender-${VERSION}+custom.${COMMIT_ID}"
+            TAG_NAME="thalia-sculpt-${VERSION}+custom.${COMMIT_ID}"
           fi
           BASE_NAME="${TAG_NAME}"
 
@@ -298,7 +298,7 @@ jobs:
           }
 
           $now = Get-Date
-          foreach ($exe in @("blender-launcher.exe", "blender.exe")) {
+          foreach ($exe in @("thalia-launcher.exe", "thalia.exe")) {
             $exePath = Join-Path $BUILD_BIN.FullName $exe
             if (Test-Path $exePath) {
               (Get-Item $exePath).LastWriteTime = $now
@@ -569,8 +569,8 @@ jobs:
         run: |
           RELEASE_NAME="${BASE_NAME}-macos-arm64"
           ARCHIVE_NAME="${RELEASE_NAME}.dmg"
-          APP_PATH="/tmp/build_blender/bin/Blender.app"
-          APP_NAME="Blender.app"
+          APP_PATH="/tmp/build_blender/bin/Thalia.app"
+          APP_NAME="Thalia Sculpt.app"
           STAGING="/tmp/dmg_staging"
 
           if [ ! -d "$APP_PATH" ]; then
@@ -589,7 +589,7 @@ jobs:
 
           echo "Packaging $STAGING into $ARCHIVE_NAME..."
           for ATTEMPT in 1 2 3; do
-            if hdiutil create -volname "Blender" -srcfolder "$STAGING" -ov -format UDZO "$ARCHIVE_NAME"; then
+            if hdiutil create -volname "Thalia Sculpt" -srcfolder "$STAGING" -ov -format UDZO "$ARCHIVE_NAME"; then
               break
             fi
             if [ "$ATTEMPT" -eq 3 ]; then

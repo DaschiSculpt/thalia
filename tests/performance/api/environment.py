@@ -175,11 +175,11 @@ class TestEnvironment:
 
     def _blender_executable_name(self) -> pathlib.Path:
         if platform.system() == "Windows":
-            return pathlib.Path('blender.exe')
+            return pathlib.Path('thalia.exe')
         elif platform.system() == "Darwin":
-            return pathlib.Path('Blender.app') / 'Contents' / 'MacOS' / 'Blender'
+            return pathlib.Path('Thalia.app') / 'Contents' / 'MacOS' / 'Thalia'
         else:
-            return pathlib.Path('blender')
+            return pathlib.Path('thalia')
 
     def _has_install_files(self, executable_path: pathlib.Path) -> bool:
         """
@@ -198,7 +198,7 @@ class TestEnvironment:
         if executable.is_dir():
             # Directory
             executable = executable / self._blender_executable_name()
-        elif not executable.is_file() and executable.name == 'blender':
+        elif not executable.is_file() and executable.name in ('blender', 'thalia'):
             # Executable path without proper path on Windows or macOS.
             executable = executable.parent / self._blender_executable_name()
 
@@ -223,8 +223,8 @@ class TestEnvironment:
                     self.default_blender_executable = executable
                     return
 
-        # Fallback to a "blender" command in the hope it's available.
-        self.default_blender_executable = pathlib.Path("blender")
+        # Fallback to a "thalia" command in the hope it's available.
+        self.default_blender_executable = pathlib.Path("thalia")
 
     def set_default_blender_executable(self) -> None:
         self.blender_executable = self.default_blender_executable

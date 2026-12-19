@@ -170,6 +170,13 @@ if(WIN32 AND NOT UNIX)
     -DBLEN_VER_RC_4=0
   )
 
+  set_source_files_properties(
+    ${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.rc
+    PROPERTIES
+      OBJECT_DEPENDS
+        "${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.ico;${CMAKE_SOURCE_DIR}/release/windows/icons/winblenderfile.ico"
+  )
+
   list(APPEND SRC
     ${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.rc
   )
@@ -342,6 +349,9 @@ if(WITH_PYTHON_MODULE)
 
 else()
   add_executable(blender ${EXETYPE} ${SRC})
+  if(NOT APPLE)
+    set_target_properties(blender PROPERTIES OUTPUT_NAME thalia)
+  endif()
   if(WITH_CPU_CHECK)
     # blender_cpu_check *NEEDS* to be linked first, there can be no exceptions
     # to this, this is to ensure this will be the first code to run once the
@@ -353,6 +363,7 @@ else()
       blender_launcher_win32.c
       ${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.rc
     )
+    set_target_properties(blender-launcher PROPERTIES OUTPUT_NAME thalia-launcher)
     if(NOT WITH_WINDOWS_EXTERNAL_MANIFEST)
       target_sources(blender-launcher PRIVATE
         ${CMAKE_BINARY_DIR}/blender.exe.manifest
@@ -402,12 +413,12 @@ if(UNIX AND NOT APPLE)
       set(TARGETDIR_TEXT ".")
       set(TARGETDIR_LIB "lib")
     else()
-      set(TARGETDIR_VER "share/blender/${BLENDER_VERSION}")
-      set(TARGETDIR_TEXT "share/doc/blender")
+      set(TARGETDIR_VER "share/thalia-sculpt/${BLENDER_VERSION}")
+      set(TARGETDIR_TEXT "share/doc/thalia-sculpt")
       if(CMAKE_INSTALL_LIBDIR)
-        set(TARGETDIR_VER_LIBS "${CMAKE_INSTALL_LIBDIR}/blender/${BLENDER_VERSION}")
+        set(TARGETDIR_VER_LIBS "${CMAKE_INSTALL_LIBDIR}/thalia-sculpt/${BLENDER_VERSION}")
       else()
-        set(TARGETDIR_VER_LIBS "lib/blender/${BLENDER_VERSION}")
+        set(TARGETDIR_VER_LIBS "lib/thalia-sculpt/${BLENDER_VERSION}")
       endif()
     endif()
   endif()
@@ -440,9 +451,9 @@ elseif(APPLE)
       set(TARGETDIR_LIB ${PYTHON_SITE_PACKAGES}/bpy/lib)
     endif()
   else()
-    set(TARGETDIR_VER "Blender.app/Contents/Resources/${BLENDER_VERSION}")
-    set(TARGETDIR_LIB "Blender.app/Contents/Resources/lib")
-    set(TARGETDIR_TEXT "Blender.app/Contents/Resources/text")
+    set(TARGETDIR_VER "Thalia.app/Contents/Resources/${BLENDER_VERSION}")
+    set(TARGETDIR_LIB "Thalia.app/Contents/Resources/lib")
+    set(TARGETDIR_TEXT "Thalia.app/Contents/Resources/text")
   endif()
   set(TARGETDIR_SITE_PACKAGES "${TARGETDIR_VER}/python/lib/python${PYTHON_VERSION}/site-packages")
   # Skip re-linking on CPACK / install.
@@ -848,7 +859,7 @@ if(UNIX AND NOT APPLE)
 
     # none of the other files are needed currently
   elseif(WITH_INSTALL_PORTABLE)
-    set(BLENDER_BIN "blender")
+    set(BLENDER_BIN "thalia")
     install(
       TARGETS blender
       DESTINATION "."
@@ -862,11 +873,19 @@ if(UNIX AND NOT APPLE)
     endif()
 
     install(
-      FILES
-        ${CMAKE_SOURCE_DIR}/release/freedesktop/blender.desktop
-        ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/scalable/apps/blender.svg
-        ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/symbolic/apps/blender-symbolic.svg
+      FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/blender.desktop
       DESTINATION "."
+      RENAME thalia.desktop
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/scalable/apps/blender.svg
+      DESTINATION "."
+      RENAME thalia.svg
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/symbolic/apps/blender-symbolic.svg
+      DESTINATION "."
+      RENAME thalia-symbolic.svg
     )
 
     if(WITH_BLENDER_THUMBNAILER)
@@ -884,11 +903,12 @@ if(UNIX AND NOT APPLE)
         PROGRAMS
         ${CMAKE_SOURCE_DIR}/release/bin/blender-launcher
         DESTINATION "."
+        RENAME thalia-launcher
       )
     endif()
   else()
-    # main blender binary
-    set(BLENDER_BIN "bin/blender")
+    # main binary
+    set(BLENDER_BIN "bin/thalia")
     install(
       TARGETS blender
       DESTINATION "./bin"
@@ -897,18 +917,21 @@ if(UNIX AND NOT APPLE)
     install(
       FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/blender.desktop
       DESTINATION "./share/applications"
+      RENAME thalia.desktop
     )
     install(
-      FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/org.blender.Blender.metainfo.xml
+      FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/org.thaliasculpt.Thalia.metainfo.xml
       DESTINATION "./share/metainfo"
     )
     install(
       FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/scalable/apps/blender.svg
       DESTINATION "./share/icons/hicolor/scalable/apps"
+      RENAME thalia.svg
     )
     install(
       FILES ${CMAKE_SOURCE_DIR}/release/freedesktop/icons/symbolic/apps/blender-symbolic.svg
       DESTINATION "./share/icons/hicolor/symbolic/apps"
+      RENAME thalia-symbolic.svg
     )
     if(WITH_BLENDER_THUMBNAILER)
       install(
@@ -1104,6 +1127,7 @@ if(UNIX AND NOT APPLE)
       install(
         PROGRAMS ${CMAKE_BINARY_DIR}/release/freedesktop/scripts/blender-system-info.sh
         DESTINATION "."
+        RENAME thalia-system-info.sh
       )
     endif()
   endif()
@@ -1113,11 +1137,12 @@ elseif(WIN32)
     install(
       FILES ${CMAKE_BINARY_DIR}/blender.exe.manifest
       DESTINATION "."
+      RENAME thalia.exe.manifest
     )
     install(
       FILES ${CMAKE_BINARY_DIR}/blender.exe.manifest
       DESTINATION "."
-      RENAME blender-launcher.exe.manifest
+      RENAME thalia-launcher.exe.manifest
     )
   endif()
   windows_install_shared_manifest(
@@ -1249,10 +1274,10 @@ elseif(WIN32)
           TARGET blender POST_BUILD
           COMMAND
             ${CMAKE_COMMAND} -E
-            rm -f ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/blender_public.pdb
+            rm -f ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/thalia_public.pdb
           COMMAND
             ${PDBCOPY_EXECUTABLE} $<TARGET_PDB_FILE:blender>
-            ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/blender_public.pdb -p
+            ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/thalia_public.pdb -p
           COMMENT "Stripping PDB file..."
         )
       else()
@@ -1266,16 +1291,16 @@ elseif(WIN32)
       # `$<CONFIG>` will work in newer CMAKE but the version currently (3.12)
       # on the build-bot does not support this endeavor.
       install(
-        FILES ${CMAKE_CURRENT_BINARY_DIR}/\${CMAKE_INSTALL_CONFIG_NAME}/blender_public.pdb
+        FILES ${CMAKE_CURRENT_BINARY_DIR}/\${CMAKE_INSTALL_CONFIG_NAME}/thalia_public.pdb
         DESTINATION "."
-        RENAME blender.pdb
+        RENAME thalia.pdb
         CONFIGURATIONS Release
       )
     else()
       install(
         FILES $<TARGET_PDB_FILE:blender>
         DESTINATION "."
-        RENAME blender.pdb
+        RENAME thalia.pdb
         CONFIGURATIONS Release
       )
     endif()
@@ -1764,27 +1789,63 @@ elseif(WIN32)
       FILES
       ${CMAKE_BINARY_DIR}/release/windows/batch/blender_system_info_$<CONFIG>.cmd
       DESTINATION ${TARGETDIR_EXE}
-      RENAME blender_system_info.cmd
+      RENAME thalia_system_info.cmd
     )
     if(WITH_CYCLES)
       install(
         FILES
           ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_cycles.cmd
         DESTINATION ${TARGETDIR_EXE}
+        RENAME thalia_debug_cycles.cmd
       )
     endif()
     install(
-      FILES
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu_glitchworkaround.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_log.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_opengl.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_vulkan.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_opengl.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_vulkan.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_oculus.cmd
-        ${CMAKE_SOURCE_DIR}/release/windows/batch/oculus.json
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_debug_gpu.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_gpu_glitchworkaround.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_debug_gpu_glitchworkaround.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_debug_log.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_debug_log.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_factory_startup.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_opengl.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_factory_startup_opengl.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_factory_startup_vulkan.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_factory_startup_vulkan.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_opengl.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_startup_opengl.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_startup_vulkan.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_startup_vulkan.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/blender_oculus.cmd
+      DESTINATION ${TARGETDIR_EXE}
+      RENAME thalia_oculus.cmd
+    )
+    install(
+      FILES ${CMAKE_SOURCE_DIR}/release/windows/batch/oculus.json
       DESTINATION ${TARGETDIR_EXE}
     )
   endif()
@@ -1809,7 +1870,7 @@ elseif(WIN32)
 elseif(APPLE)
   if(NOT WITH_PYTHON_MODULE)
     # Uppercase name for app bundle.
-    set_target_properties(blender PROPERTIES OUTPUT_NAME Blender)
+    set_target_properties(blender PROPERTIES OUTPUT_NAME Thalia)
   endif()
 
   set(OSX_APP_SOURCEDIR ${CMAKE_SOURCE_DIR}/release/darwin/Blender.app)
@@ -1853,14 +1914,14 @@ elseif(APPLE)
   # Give the bundle actual creation/modification date.
   #
   # Note that the directory might not yet exist, which happens when CMAKE is first run.
-  if(NOT EXISTS ${EXECUTABLE_OUTPUT_PATH}/Blender.app)
-    file(MAKE_DIRECTORY ${EXECUTABLE_OUTPUT_PATH}/Blender.app)
+  if(NOT EXISTS ${EXECUTABLE_OUTPUT_PATH}/Thalia.app)
+    file(MAKE_DIRECTORY ${EXECUTABLE_OUTPUT_PATH}/Thalia.app)
   endif()
   execute_process(
-    COMMAND SetFile -d ${SETFILE_DATE} -m ${SETFILE_DATE} ${EXECUTABLE_OUTPUT_PATH}/Blender.app
+    COMMAND SetFile -d ${SETFILE_DATE} -m ${SETFILE_DATE} ${EXECUTABLE_OUTPUT_PATH}/Thalia.app
   )
 
-  set(BLENDER_BIN "bin/blender")
+  set(BLENDER_BIN "Thalia.app/Contents/MacOS/Thalia")
   install(
     TARGETS blender
     DESTINATION "."
@@ -1868,18 +1929,18 @@ elseif(APPLE)
 
   install(
     FILES ${OSX_APP_SOURCEDIR}/Contents/PkgInfo
-    DESTINATION "Blender.app/Contents"
+    DESTINATION "Thalia.app/Contents"
   )
 
   install_dir(
     ${OSX_APP_SOURCEDIR}/Contents/Resources
-    "Blender.app/Contents"
+    "Thalia.app/Contents"
   )
 
   if(WITH_BLENDER_THUMBNAILER)
     install(
       TARGETS blender-thumbnailer
-      DESTINATION "./Blender.app/Contents/PlugIns"
+      DESTINATION "./Thalia.app/Contents/PlugIns"
     )
   endif()
 
@@ -1938,7 +1999,8 @@ elseif(APPLE)
     unset(PYTHON_EXECUTABLE_NAME_ONLY)
     install(
       PROGRAMS ${CMAKE_BINARY_DIR}/release/darwin/scripts/blender-system-info.sh
-      DESTINATION "Blender.app/Contents/Resources"
+      DESTINATION "Thalia.app/Contents/Resources"
+      RENAME thalia-system-info.sh
     )
   endif()
 
@@ -2175,7 +2237,7 @@ endif()
 if(WIN32)
   set_target_properties(blender PROPERTIES VS_GLOBAL_VcpkgEnabled "false")
   set_target_properties(blender PROPERTIES
-    PDB_NAME "blender_private"
+    PDB_NAME "thalia_private"
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
   )
   # If compiling with clang-cl we skip PDBSTRIPPED.
@@ -2188,12 +2250,12 @@ if(WIN32)
     if(CMAKE_BUILD_TYPE)
       set_property(
         TARGET blender APPEND_STRING PROPERTY LINK_FLAGS_RELEASE
-        " /PDBSTRIPPED:${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/blender_public.pdb"
+        " /PDBSTRIPPED:${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_BUILD_TYPE}/thalia_public.pdb"
       )
     else()
       set_property(
         TARGET blender APPEND_STRING PROPERTY LINK_FLAGS_RELEASE
-        " /PDBSTRIPPED:${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/blender_public.pdb"
+        " /PDBSTRIPPED:${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/thalia_public.pdb"
       )
     endif()
   endif()
@@ -2203,7 +2265,7 @@ endif()
 # Setup launcher
 
 if(WIN32 AND NOT WITH_PYTHON_MODULE)
-  set(BLENDER_BIN "blender.exe")
+  set(BLENDER_BIN "thalia.exe")
   install(
     TARGETS blender blender-launcher
     COMPONENT Blender
@@ -2251,7 +2313,7 @@ if(DEFINED ENV\{DESTDIR\})\n\
 endif()\n\
 set(PYTHON_EXECUTABLE \"${PYTHON_EXECUTABLE}\")\n\
 set(MANPAGE_GEN \"${CMAKE_SOURCE_DIR}/doc/manpage/blender.1.py\")\n\
-set(MANPAGE_OUT \"${CMAKE_CURRENT_BINARY_DIR}/blender.1\")\n\
+set(MANPAGE_OUT \"${CMAKE_CURRENT_BINARY_DIR}/thalia.1\")\n\
 if(\n\
   ($\{BLENDER_BIN\} IS_NEWER_THAN $\{MANPAGE_OUT\}) OR\n\
   ($\{MANPAGE_GEN\} IS_NEWER_THAN $\{MANPAGE_OUT\})\n\
@@ -2275,13 +2337,13 @@ endif()\n\
 
       if(WITH_INSTALL_PORTABLE)
         install(
-          FILES ${CMAKE_CURRENT_BINARY_DIR}/blender.1
+          FILES ${CMAKE_CURRENT_BINARY_DIR}/thalia.1
           DESTINATION "."
         )
       else()
-        # Manual page (only with `blender` binary).
+        # Manual page (only with `thalia` binary).
         install(
-          FILES ${CMAKE_CURRENT_BINARY_DIR}/blender.1
+          FILES ${CMAKE_CURRENT_BINARY_DIR}/thalia.1
           DESTINATION "./share/man/man1"
         )
       endif()

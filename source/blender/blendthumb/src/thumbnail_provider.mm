@@ -87,7 +87,7 @@ class FileDescriptorRAII : blender::NonCopyable, blender::NonMovable {
     if (good()) {
       int ok = close(src_fd);
       if (!ok) {
-        NSLog(@"Blender Thumbnailer Error: Failed to close the blend file.");
+        NSLog(@"Thalia Sculpt Thumbnailer Error: Failed to close the blend file.");
       }
     }
   }
@@ -105,8 +105,8 @@ class FileDescriptorRAII : blender::NonCopyable, blender::NonMovable {
 
 static NSError *create_nserror_from_string(NSString *errorStr)
 {
-  NSLog(@"Blender Thumbnailer Error: %@", errorStr);
-  return [NSError errorWithDomain:@"org.blenderfoundation.blender.thumbnailer"
+  NSLog(@"Thalia Sculpt Thumbnailer Error: %@", errorStr);
+  return [NSError errorWithDomain:@"org.thaliasculpt.thalia.thumbnailer"
                              code:-1
                          userInfo:@{NSLocalizedDescriptionKey : errorStr}];
 }

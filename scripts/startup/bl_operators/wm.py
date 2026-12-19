@@ -3490,7 +3490,7 @@ class WM_MT_splash_quick_setup(Menu):
             col = split.column()
             col.operator(
                 "preferences.copy_prev",
-                text=iface_("Import Blender {:d}.{:d} Preferences", "Operator").format(*old_version),
+                text=iface_("Import Thalia Sculpt {:d}.{:d} Preferences", "Operator").format(*old_version),
                 icon='NONE',
                 translate=False,
             )
@@ -3611,11 +3611,15 @@ class WM_MT_splash(Menu):
             # Links if no recent files.
             col2_title.label(text="Getting Started")
 
-            col2.operator("wm.url_open_preset", text="Manual", icon='URL').type = 'MANUAL'
-            col2.operator("wm.url_open", text="Support", icon='URL').url = "https://www.blender.org/support/"
-            col2.operator("wm.url_open", text="User Communities", icon='URL').url = "https://www.blender.org/community/"
-            col2.operator("wm.url_open", text="Get Involved", icon='URL').url = "https://www.blender.org/get-involved/"
-            col2.operator("wm.url_open_preset", text="Blender Website", icon='URL').type = 'BLENDER'
+            col2.operator("wm.url_open", text="GitHub Repository", icon='URL').url = (
+                "https://github.com/DaschiSculpt/thalia"
+            )
+            col2.operator("wm.url_open", text="Releases", icon='URL').url = (
+                "https://github.com/DaschiSculpt/thalia/releases"
+            )
+            col2.operator("wm.url_open", text="Report a Bug", icon='URL').url = (
+                "https://github.com/DaschiSculpt/thalia/issues"
+            )
 
         col_sep = layout.column()
         col_sep.separator()
@@ -3632,8 +3636,12 @@ class WM_MT_splash(Menu):
 
         col2 = split.column()
 
-        col2.operator("wm.url_open_preset", text="What's New", icon='URL').type = 'RELEASE_NOTES'
-        col2.operator("wm.url_open_preset", text="Donate to Blender", icon='FUND').type = 'FUND'
+        col2.operator("wm.url_open", text="Releases", icon='URL').url = (
+            "https://github.com/DaschiSculpt/thalia/releases"
+        )
+        col2.operator("wm.url_open", text="GitHub", icon='URL').url = (
+            "https://github.com/DaschiSculpt/thalia"
+        )
 
         layout.separator()
 
@@ -3655,8 +3663,6 @@ class WM_MT_splash_about(Menu):
 
         col = split.column(align=True)
         col.scale_y = 0.8
-        col.label(text=iface_("Version: {:s}").format(bpy.app.version_string), translate=False)
-        col.separator(factor=2.5)
         col.label(text=iface_("Date: {:s} {:s}").format(
             bpy.app.build_commit_date.decode("utf-8", "replace"),
             bpy.app.build_commit_time.decode("utf-8", "replace")),
@@ -3674,18 +3680,24 @@ class WM_MT_splash_about(Menu):
         del _ghost_backend, ghost_backend
 
         col.separator(factor=2.0)
-        col.label(text="Blender is free software")
+        col.label(text="Thalia Sculpt is free software")
         col.label(text="Licensed under the GNU General Public License")
 
         col = split.column(align=True)
         col.emboss = 'PULLDOWN_MENU'
-        col.operator("wm.url_open_preset", text="Donate", icon='FUND').type = 'FUND'
-        col.operator("wm.url_open_preset", text="What's New", icon='URL').type = 'RELEASE_NOTES'
+        col.operator("wm.url_open", text="GitHub", icon='URL').url = (
+            "https://github.com/DaschiSculpt/thalia"
+        )
+        col.operator("wm.url_open", text="Releases", icon='URL').url = (
+            "https://github.com/DaschiSculpt/thalia/releases"
+        )
+        col.operator("wm.url_open", text="Report a Bug", icon='URL').url = (
+            "https://github.com/DaschiSculpt/thalia/issues"
+        )
         col.separator(factor=2.0)
-        col.operator("wm.url_open_preset", text="Credits", icon='URL').type = 'CREDITS'
-        col.operator("wm.url_open", text="License", icon='URL').url = "https://www.blender.org/about/license/"
-        col.operator("wm.url_open", text="Blender Store", icon='URL').url = "https://store.blender.org"
-        col.operator("wm.url_open_preset", text="Blender Website", icon='URL').type = 'BLENDER'
+        col.operator("wm.url_open", text="License", icon='URL').url = (
+            "https://www.gnu.org/licenses/gpl-3.0.html"
+        )
 
 
 class WM_MT_region_toggle_pie(Menu):
