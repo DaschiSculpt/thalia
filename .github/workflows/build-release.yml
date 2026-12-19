@@ -20,11 +20,6 @@ on:
         description: 'Build macOS'
         type: boolean
         default: true
-      create_release:
-        description: 'Publish as a GitHub Release'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -34,7 +29,6 @@ jobs:
     name: Prepare Release Names
     runs-on: ubuntu-latest
     outputs:
-      tag_name: ${{ steps.names.outputs.tag_name }}
       base_name: ${{ steps.names.outputs.base_name }}
       upstream_sha: ${{ steps.upstream.outputs.upstream_sha }}
       windows_upstream_url: ${{ steps.upstream.outputs.windows_upstream_url }}
@@ -85,7 +79,6 @@ jobs:
           BASE_NAME="${TAG_NAME}"
 
           echo "Using version: $VERSION (short: $SHORT_VER)"
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "base_name=$BASE_NAME" >> "$GITHUB_OUTPUT"
           echo "short_ver=$SHORT_VER" >> "$GITHUB_OUTPUT"
 
@@ -610,32 +603,3 @@ jobs:
           path: ${{ env.ARCHIVE_NAME }}
           compression-level: 0
           retention-days: 14
-
-  publish-release:
-    name: Publish GitHub Release
-    needs: [prepare, build-windows, build-linux, build-macos]
-    if: ${{ !cancelled() && inputs.create_release && needs.prepare.result == 'success' && !contains(needs.*.result, 'failure') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Download Build Artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: List Release Files
-        run: ls -la dist
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: ${{ needs.prepare.outputs.tag_name }}
-          tag_name: ${{ needs.prepare.outputs.tag_name }}
-          target_commitish: ${{ github.sha }}
-          files: dist/*
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false

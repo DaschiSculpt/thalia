@@ -4,6 +4,11 @@ linking to external resources instead of including content in-line.
 See 'release/text/readme.html' for the end user read-me.
 -->
 
+Thalia Sculpt
+=============
+
+Thalia Sculpt is an experimental fork of Blender focused on sculpting. It is an independent project and is not affiliated with or endorsed by the Blender Foundation.
+
 Blender
 =======
 
