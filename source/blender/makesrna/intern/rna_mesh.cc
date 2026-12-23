@@ -294,7 +294,7 @@ static void rna_SculptLayer_update_impl(bContext *C,
                            bke::sculpt_layer::update_eval_colors(*ob, changed_layer);
     if (positions_ok && colors_ok) {
       DEG_id_tag_update(&ob->id, ID_RECALC_SHADING);
-      WM_main_add_notifier(NC_OBJECT | ND_DRAW, &ob);
+      WM_main_add_notifier(NC_OBJECT | ND_DRAW, ob);
       WM_main_add_notifier(NC_GEOM | ND_DATA, id);
       return;
     }

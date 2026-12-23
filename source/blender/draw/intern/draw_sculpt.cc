@@ -122,10 +122,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
 
   /* Update draw buffers only for visible nodes while painting.
    * But do update them otherwise so navigating stays smooth. */
-  bool update_only_visible = rv3d && !(rv3d->runtime->tags & bke::RV3D_TAG_PAINTING);
-  if (paint && (paint->flags & PAINT_SCULPT_DELAY_UPDATES)) {
-    update_only_visible = true;
-  }
+  const bool update_only_visible = rv3d && (rv3d->runtime->tags & bke::RV3D_TAG_PAINTING);
 
   bke::pbvh::update_normals_from_eval(*const_cast<Object *>(ob), *pbvh);
 
