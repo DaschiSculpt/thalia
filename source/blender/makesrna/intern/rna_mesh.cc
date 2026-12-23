@@ -3753,6 +3753,20 @@ static void rna_def_mesh(BlenderRNA *brna)
       prop, "Radial Symmetry Count", "Number of mirrored regions around a central axis");
   /* End Symmetry */
 
+  prop = RNA_def_property(srna, "sculpt_pivot_position", PROP_FLOAT, PROP_TRANSLATION);
+  RNA_def_property_float_sdna(prop, nullptr, "sculpt_pivot_pos");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_ui_text(prop, "Sculpt Pivot Position", "Position of the pivot in object space");
+  RNA_def_property_update(prop, 0, "rna_Mesh_update_draw");
+
+  prop = RNA_def_property(srna, "sculpt_pivot_rotation", PROP_FLOAT, PROP_QUATERNION);
+  RNA_def_property_float_sdna(prop, nullptr, "sculpt_pivot_rot");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_ui_text(prop, "Sculpt Pivot Rotation", "Rotation of the pivot in object space");
+  RNA_def_property_update(prop, 0, "rna_Mesh_update_draw");
+
   RNA_define_verify_sdna(false);
   prop = RNA_def_property(srna, "has_custom_normals", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "", 0);

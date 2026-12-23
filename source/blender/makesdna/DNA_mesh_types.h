@@ -345,6 +345,11 @@ struct Mesh {
   char _pad1 = {};
   int8_t radial_symmetry[3] = {1, 1, 1};
 
+  /** Sculpt transform gizmo origin and rotation (w, x, y, z) in local mesh space. */
+  float sculpt_pivot_pos[3] = {};
+  float sculpt_pivot_rot[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+  char _pad2[4] = {};
+
   /**
    * Data that isn't saved in files, including caches of derived data, temporary data to improve
    * the editing experience, etc. The struct is created when reading files and can be accessed

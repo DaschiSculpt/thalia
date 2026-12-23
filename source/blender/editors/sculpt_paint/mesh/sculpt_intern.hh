@@ -1035,6 +1035,12 @@ namespace ed::sculpt_paint {
 void mask_overlay_check(bContext &C, wmOperator &op);
 void face_set_overlay_check(bContext &C, wmOperator &op);
 
+float3x3 orthonormalize_basis(const float3x3 &raw, bool *r_is_negative = nullptr);
+
+void SCULPT_OT_transform(wmOperatorType *ot);
+void SCULPT_OT_transform_header_action(wmOperatorType *ot);
+void SCULPT_OT_transform_toggle(wmOperatorType *ot);
+void SCULPT_OT_reset_transform_gizmo(wmOperatorType *ot);
 void SCULPT_OT_set_pivot_position(wmOperatorType *ot);
 void SCULPT_OT_paint_mask_extract(wmOperatorType *ot);
 void SCULPT_OT_face_set_extract(wmOperatorType *ot);

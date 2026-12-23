@@ -17,6 +17,7 @@
 #include "BLI_bit_vector.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_math_matrix_types.hh"
+#include "BLI_math_quaternion.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_offset_indices.hh"
 #include "BLI_ordered_edge.hh"
@@ -27,6 +28,7 @@
 #include "BLI_vector.hh"
 
 #include "DNA_brush_enums.h"
+#include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_object_enums.h"
 #include "DNA_scene_types.h"
@@ -441,20 +443,6 @@ struct SculptSession : NonCopyable, NonMovable {
   std::unique_ptr<SculptBoundaryInfoCache> boundary_info_cache;
   SculptFakeNeighbors fake_neighbors = {};
 
-  /* Transform operator */
-  float3 pivot_pos = {};
-  /* TODO: Switch this and other `pivot_rot` to C++, so this can be `Quaternion::identity` */
-  float4 pivot_rot = float4(1.0f, 0.0f, 0.0f, 0.0f);
-  float3 pivot_scale = {};
-
-  float3 init_pivot_pos = {};
-  float4 init_pivot_rot = float4(1.0f, 0.0f, 0.0f, 0.0f);
-  float3 init_pivot_scale = {};
-
-  float3 prev_pivot_pos = {};
-  float4 prev_pivot_rot = float4(1.0f, 0.0f, 0.0f, 0.0f);
-  float3 prev_pivot_scale = {};
-
   eObjectMode mode_type = OB_MODE_OBJECT;
 
   /**
@@ -610,5 +598,14 @@ std::optional<StringRef> BKE_paint_canvas_uvmap_name_get(const ImagePaintSetting
 CurveMapping *BKE_sculpt_default_cavity_curve();
 CurveMapping *BKE_paint_default_curve();
 CurveMapping *BKE_paint_default_curve_inverted();
+
+namespace bke::paint {
+
+float3 pivot_pos_get(const Mesh &mesh);
+void pivot_pos_set(Mesh &mesh, const float3 &pos);
+math::Quaternion pivot_rot_get(const Mesh &mesh);
+void pivot_rot_set(Mesh &mesh, const math::Quaternion &rot);
+
+}  // namespace bke::paint
 
 }  // namespace blender

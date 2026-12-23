@@ -1497,6 +1497,16 @@ class _defs_particle:
         )
 
 
+def sculpt_transform_draw_settings(context, layout, _tool):
+    tool_settings = context.tool_settings
+    layout.prop(tool_settings.sculpt, "transform_mode")
+    if context.region.type != 'TOOL_HEADER':
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.prop(tool_settings, "use_transform_data_pivot")
+        layout.prop(tool_settings.sculpt, "use_transform_align_view")
+
+
 class _defs_sculpt:
     @ToolDef.from_fn
     def mask():
@@ -2028,6 +2038,49 @@ class _defs_sculpt:
             cursor='PAINT_CROSS',
             keymap="3D View Tool: Sculpt, Face Set Edit",
             draw_settings=draw_settings,
+        )
+
+    @ToolDef.from_fn
+    def translate():
+        return dict(
+            idname="builtin.move",
+            label="Move",
+            icon="ops.transform.translate",
+            widget="SCULPT_GGT_transform",
+            draw_settings=sculpt_transform_draw_settings,
+        )
+
+    @ToolDef.from_fn
+    def rotate():
+        return dict(
+            idname="builtin.rotate",
+            label="Rotate",
+            icon="ops.transform.rotate",
+            widget="SCULPT_GGT_transform",
+            draw_settings=sculpt_transform_draw_settings,
+        )
+
+    @ToolDef.from_fn
+    def scale():
+        return dict(
+            idname="builtin.scale",
+            label="Scale",
+            icon="ops.transform.resize",
+            widget="SCULPT_GGT_transform",
+            draw_settings=sculpt_transform_draw_settings,
+        )
+
+    @ToolDef.from_fn
+    def transform():
+        return dict(
+            idname="builtin.transform",
+            label="Transform",
+            description=(
+                "Supports any combination of move, rotate, and scale at once"
+            ),
+            icon="ops.transform.transform",
+            widget="SCULPT_GGT_transform",
+            draw_settings=sculpt_transform_draw_settings,
         )
 
 
@@ -4155,10 +4208,10 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
             _defs_sculpt.face_set_edit,
             _defs_sculpt.mask_by_color,
             None,
-            _defs_transform.translate,
-            _defs_transform.rotate,
-            _defs_transform.scale,
-            _defs_transform.transform,
+            _defs_sculpt.translate,
+            _defs_sculpt.rotate,
+            _defs_sculpt.scale,
+            _defs_sculpt.transform,
             None,
             *_tools_annotate,
         ],

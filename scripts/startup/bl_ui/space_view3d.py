@@ -4233,6 +4233,17 @@ class VIEW3D_MT_sculpt_set_pivot(Menu):
         props = layout.operator("sculpt.set_pivot_position", text="Pivot to Surface Under Cursor")
         props.mode = 'SURFACE'
 
+        layout.separator()
+
+        props = layout.operator("sculpt.reset_transform_gizmo", text="Reset Pivot Rotation")
+        props.mode = 'ROTATION'
+
+        props = layout.operator("sculpt.reset_transform_gizmo", text="Align Pivot to World")
+        props.mode = 'WORLD_ROTATION'
+
+        props = layout.operator("sculpt.reset_transform_gizmo", text="Reset Pivot Position and Rotation")
+        props.mode = 'ALL'
+
 
 class VIEW3D_MT_face_sets_init(Menu):
     bl_label = "Face Sets Init"

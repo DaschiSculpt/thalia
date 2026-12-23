@@ -120,6 +120,7 @@ set(SRC
   mesh/sculpt_smooth.cc
   mesh/sculpt_storage_undo.cc
   mesh/sculpt_transform.cc
+  mesh/sculpt_transform_gizmo.cc
   mesh/sculpt_trim.cc
   mesh/sculpt_undo.cc
 
@@ -196,6 +197,7 @@ set(SRC
 
 set(LIB
   PRIVATE bf::asset_system
+  PRIVATE bf::blenfont
   PRIVATE bf::blenkernel
   PRIVATE bf::animrig
   PRIVATE bf::blenlib

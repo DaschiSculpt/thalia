@@ -912,10 +912,10 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     }
   }
   else if (ob && (ob->mode & OB_MODE_ALL_PAINT_MESH)) {
-    if (ob->mode & OB_MODE_SCULPT) {
+    if ((ob->mode & OB_MODE_SCULPT) && ob->type == OB_MESH) {
+      const Mesh &mesh = *id_cast<const Mesh *>(ob->data);
       totsel = 1;
-      run_coord_with_matrix(
-          ob->runtime->sculpt_session->pivot_pos, false, ob->object_to_world().ptr());
+      run_coord_with_matrix(bke::paint::pivot_pos_get(mesh), false, ob->object_to_world().ptr());
     }
   }
   else if (ob && (ob->mode & (OB_MODE_SCULPT_GREASE_PENCIL | OB_MODE_WEIGHT_GREASE_PENCIL |
@@ -1179,9 +1179,9 @@ static bool gizmo_3d_calc_pos(const bContext *C,
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       Object *ob = BKE_view_layer_active_object_get(view_layer);
       if (ob != nullptr) {
-        if ((ob->mode & OB_MODE_SCULPT) && ob->runtime->sculpt_session) {
-          SculptSession *ss = ob->runtime->sculpt_session;
-          copy_v3_v3(r_pivot_pos, ss->pivot_pos);
+        if ((ob->mode & OB_MODE_SCULPT) && ob->type == OB_MESH && ob->runtime->sculpt_session) {
+          const Mesh &mesh = *id_cast<const Mesh *>(ob->data);
+          copy_v3_v3(r_pivot_pos, bke::paint::pivot_pos_get(mesh));
           return true;
         }
         if (object::calc_active_center(ob, false, r_pivot_pos)) {

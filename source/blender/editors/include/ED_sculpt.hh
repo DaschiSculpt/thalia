@@ -10,6 +10,10 @@
 
 #include <cstddef>
 
+#include "BLI_math_matrix_types.hh"
+#include "BLI_math_quaternion_types.hh"
+#include "BLI_math_vector_types.hh"
+
 namespace blender {
 
 struct Depsgraph;
@@ -23,6 +27,8 @@ struct UndoType;
 struct UndoStep;
 struct ViewContext;
 struct bContext;
+struct wmGizmoGroupType;
+struct wmGizmoType;
 struct wmKeyConfig;
 struct wmOperator;
 
@@ -65,10 +71,27 @@ void keymap_sculpt(wmKeyConfig *keyconf);
 
 /* `sculpt_transform.cc` */
 
-void update_modal_transform(bContext *C, Object &ob);
-void cancel_modal_transform(bContext *C, Object &ob);
-void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char *undo_name);
-void end_transform(bContext *C, Object &ob);
+void transform_begin(bContext *C, Object &ob, const float2 &mval, const char *undo_name);
+void transform_update_from_delta(bContext *C,
+                                 Object &ob,
+                                 const float4x4 &total_delta,
+                                 const float4x4 &step_delta,
+                                 const float3 &init_pivot_pos,
+                                 const float3 &curr_pivot_pos);
+void transform_cancel(bContext *C, Object &ob);
+void transform_end(bContext *C, Object &ob);
+void transform_finish_pivot_only(bContext *C,
+                                 Object &ob,
+                                 const float3 &init_pivot_pos,
+                                 const math::Quaternion &init_pivot_rot,
+                                 const char *undo_name = "Transform Pivot",
+                                 bool force_undo = false);
+
+/* `sculpt_transform_gizmo.cc` */
+
+void SCULPT_GT_transform_icon_button(wmGizmoType *gzt);
+void SCULPT_GGT_transform(wmGizmoGroupType *gzgt);
+void SCULPT_GGT_transform_header(wmGizmoGroupType *gzgt);
 
 /* `sculpt_undo.cc` */
 

@@ -55,6 +55,7 @@
 #include "ED_outliner.hh"
 #include "ED_render.hh"
 #include "ED_screen.hh"
+#include "ED_sculpt.hh"
 #include "ED_space_api.hh"
 #include "ED_transform.hh"
 #include "ED_undo.hh"
@@ -494,6 +495,7 @@ static void view3d_widgets()
 #endif
 
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_gizmo);
+  WM_gizmogrouptype_append(ed::sculpt_paint::SCULPT_GGT_transform);
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_cage);
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_shear);
   WM_gizmogrouptype_append(ed::transform::VIEW3D_GGT_xform_extrude);
@@ -509,6 +511,9 @@ static void view3d_widgets()
 
   WM_gizmogrouptype_append_and_link(gzmap_type, VIEW3D_GGT_navigate);
   WM_gizmotype_append(VIEW3D_GT_navigate_rotate);
+
+  WM_gizmogrouptype_append_and_link(gzmap_type, ed::sculpt_paint::SCULPT_GGT_transform_header);
+  WM_gizmotype_append(ed::sculpt_paint::SCULPT_GT_transform_icon_button);
 }
 
 /* type callback, not region itself */

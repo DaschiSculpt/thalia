@@ -13,6 +13,7 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
@@ -43,6 +44,8 @@
 #include "sculpt_intern.hh"
 #include "sculpt_undo.hh"
 
+#include "BLT_translation.hh"
+
 #include "RNA_access.hh"
 #include "RNA_define.hh"
 
@@ -53,7 +56,38 @@
 
 namespace blender::ed::sculpt_paint {
 
-void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char *undo_name)
+float3x3 orthonormalize_basis(const float3x3 &raw, bool *r_is_negative)
+{
+  float3 c0 = math::normalize(raw[0]);
+  if (math::is_zero(c0)) {
+    c0 = float3(1.0f, 0.0f, 0.0f);
+  }
+  float3 c1 = math::normalize(raw[1] - c0 * math::dot(c0, raw[1]));
+  if (math::is_zero(c1)) {
+    const float3 fallback = (std::abs(c0.z) < 0.9f) ? float3(0.0f, 0.0f, 1.0f) :
+                                                      float3(0.0f, 1.0f, 0.0f);
+    c1 = math::normalize(math::cross(c0, fallback));
+  }
+  const float3 c2 = math::cross(c0, c1);
+  if (r_is_negative != nullptr) {
+    *r_is_negative = math::dot(c2, raw[2]) < 0.0f;
+  }
+  return float3x3(c0, c1, c2);
+}
+
+static void finish_pivot_change(bContext *C, Object &ob)
+{
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
+  ARegion *region = CTX_wm_region(C);
+
+  Paint *paint = BKE_paint_get_active_from_context(C);
+  bke::paint::stroke_set_location(*paint, bke::paint::pivot_pos_get(mesh));
+
+  ED_region_tag_redraw(region);
+  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);
+}
+
+void transform_begin(bContext *C, Object &ob, const float2 &mval, const char *undo_name)
 {
   const Scene &scene = *CTX_data_scene(C);
   ToolSettings &ts = *CTX_data_tool_settings(C);
@@ -61,24 +95,12 @@ void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char 
   SculptSession &ss = *ob.runtime->sculpt_session;
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
-  ss.init_pivot_pos = ss.pivot_pos;
-  ss.init_pivot_rot = ss.pivot_rot;
-  ss.init_pivot_scale = ss.pivot_scale;
-
-  ss.prev_pivot_pos = ss.pivot_pos;
-  ss.prev_pivot_rot = ss.pivot_rot;
-  ss.prev_pivot_scale = ss.pivot_scale;
-
-  /* Pivot only transformations don't push undo steps */
-  if (ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) {
-    return;
-  }
-
   BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   undo::push_begin_ex(scene, ob, undo_name);
 
   vert_random_access_ensure(ob);
 
+  const float mval_fl[2] = {mval.x, mval.y};
   filter::cache_init(C, ob, sd, undo::Type::Position, mval_fl, 5.0, 1.0f);
 
   if (sd.transform_mode == SCULPT_TRANSFORM_MODE_RADIUS_ELASTIC) {
@@ -89,83 +111,56 @@ void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char 
   }
 }
 
-static void finish_pivot_change(bContext *C, Object &ob)
+void transform_finish_pivot_only(bContext *C,
+                                 Object &ob,
+                                 const float3 &init_pivot_pos,
+                                 const math::Quaternion &init_pivot_rot,
+                                 const char *undo_name,
+                                 const bool force_undo)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
-  ARegion *region = CTX_wm_region(C);
-
-  /* Update the viewport navigation rotation origin. */
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  bke::paint::stroke_set_location(*paint, ss.pivot_pos);
-
-  ED_region_tag_redraw(region);
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
+  const float3 curr_pivot_pos = bke::paint::pivot_pos_get(mesh);
+  const math::Quaternion curr_pivot_rot = bke::paint::pivot_rot_get(mesh);
+  if (force_undo || curr_pivot_pos != init_pivot_pos ||
+      float4(curr_pivot_rot) != float4(init_pivot_rot))
+  {
+    const char *step_name = (undo_name != nullptr && undo_name[0] != '\0') ? undo_name :
+                                                                             "Transform Pivot";
+    undo::push_pivot_from_init(ob, step_name, init_pivot_pos, init_pivot_rot);
+  }
+  finish_pivot_change(C, ob);
 }
 
-static std::array<float4x4, 8> transform_matrices_init(const SculptSession &ss,
-                                                       const ePaintSymmetryFlags symm,
-                                                       const TransformDisplacementMode t_mode)
+static float4x4 conjugate_by_reflection(const float4x4 &mat,
+                                        const bool flip_x,
+                                        const bool flip_y,
+                                        const bool flip_z)
+{
+  if (!flip_x && !flip_y && !flip_z) {
+    return mat;
+  }
+  const float4 s(flip_x ? -1.0f : 1.0f, flip_y ? -1.0f : 1.0f, flip_z ? -1.0f : 1.0f, 1.0f);
+  float4x4 res;
+  for (int col = 0; col < 4; col++) {
+    res[col] = mat[col] * s * s[col];
+  }
+  return res;
+}
+
+static std::array<float4x4, 8> transform_matrices_from_delta(const float4x4 &primary_delta,
+                                                             const float3 &ref_pivot_pos,
+                                                             const ePaintSymmetryFlags symm)
 {
   std::array<float4x4, 8> mats;
-
-  float3 final_pivot_pos, d_t, d_s;
-  float d_r[4];
-  float t_mat[4][4], r_mat[4][4], s_mat[4][4], pivot_mat[4][4], pivot_imat[4][4],
-      transform_mat[4][4];
-
-  float start_pivot_pos[3], start_pivot_rot[4], start_pivot_scale[3];
-  switch (t_mode) {
-    case TransformDisplacementMode::Original:
-      copy_v3_v3(start_pivot_pos, ss.init_pivot_pos);
-      copy_v4_v4(start_pivot_rot, ss.init_pivot_rot);
-      copy_v3_v3(start_pivot_scale, ss.init_pivot_scale);
-      break;
-    case TransformDisplacementMode::Incremental:
-      copy_v3_v3(start_pivot_pos, ss.prev_pivot_pos);
-      copy_v4_v4(start_pivot_rot, ss.prev_pivot_rot);
-      copy_v3_v3(start_pivot_scale, ss.prev_pivot_scale);
-      break;
-  }
-
   for (int i = 0; i < PAINT_SYMM_AREAS; i++) {
-    ePaintSymmetryAreas v_symm = ePaintSymmetryAreas(i);
-
-    copy_v3_v3(final_pivot_pos, ss.pivot_pos);
-
-    unit_m4(pivot_mat);
-
-    unit_m4(t_mat);
-    unit_m4(r_mat);
-    unit_m4(s_mat);
-
-    /* Translation matrix. */
-    sub_v3_v3v3(d_t, ss.pivot_pos, start_pivot_pos);
-    d_t = flip_v3_by_symm_area(d_t, symm, v_symm, ss.init_pivot_pos);
-    translate_m4(t_mat, d_t[0], d_t[1], d_t[2]);
-
-    /* Rotation matrix. */
-    sub_qt_qtqt(d_r, ss.pivot_rot, start_pivot_rot);
-    normalize_qt(d_r);
-    flip_quat_by_symm_area(d_r, symm, v_symm, ss.init_pivot_pos);
-    quat_to_mat4(r_mat, d_r);
-
-    /* Scale matrix. */
-    sub_v3_v3v3(d_s, ss.pivot_scale, start_pivot_scale);
-    add_v3_fl(d_s, 1.0f);
-    size_to_mat4(s_mat, d_s);
-
-    /* Pivot matrix. */
-    final_pivot_pos = flip_v3_by_symm_area(final_pivot_pos, symm, v_symm, start_pivot_pos);
-    translate_m4(pivot_mat, final_pivot_pos[0], final_pivot_pos[1], final_pivot_pos[2]);
-    invert_m4_m4(pivot_imat, pivot_mat);
-
-    /* Final transform matrix. */
-    mul_m4_m4m4(transform_mat, r_mat, t_mat);
-    mul_m4_m4m4(transform_mat, transform_mat, s_mat);
-    mul_m4_m4m4(mats[i].ptr(), transform_mat, pivot_imat);
-    mul_m4_m4m4(mats[i].ptr(), pivot_mat, mats[i].ptr());
+    const bool flip_x = flag_is_set(symm, PAINT_SYMM_X) &&
+                        (((i & PAINT_SYMM_AREA_X) != 0) != (ref_pivot_pos.x < 0.0f));
+    const bool flip_y = flag_is_set(symm, PAINT_SYMM_Y) &&
+                        (((i & PAINT_SYMM_AREA_Y) != 0) != (ref_pivot_pos.y < 0.0f));
+    const bool flip_z = flag_is_set(symm, PAINT_SYMM_Z) &&
+                        (((i & PAINT_SYMM_AREA_Z) != 0) != (ref_pivot_pos.z < 0.0f));
+    mats[i] = conjugate_by_reflection(primary_delta, flip_x, flip_y, flip_z);
   }
-
   return mats;
 }
 
@@ -193,17 +188,23 @@ BLI_NOINLINE static void filter_translations_with_symmetry(const Span<float3> po
                                                            const ePaintSymmetryFlags symm,
                                                            const MutableSpan<float3> translations)
 {
-  if ((symm & (PAINT_SYMM_X | PAINT_SYMM_Y | PAINT_SYMM_Z)) == 0) {
+  if (!flag_is_set(symm, PAINT_SYMM_AXIS_ALL)) {
     return;
   }
   for (const int i : positions.index_range()) {
-    if ((symm & PAINT_SYMM_X) && (std::abs(positions[i].x) < transform_mirror_max_distance_eps)) {
+    if (flag_is_set(symm, PAINT_SYMM_X) &&
+        (std::abs(positions[i].x) < transform_mirror_max_distance_eps))
+    {
       translations[i].x = 0.0f;
     }
-    if ((symm & PAINT_SYMM_Y) && (std::abs(positions[i].y) < transform_mirror_max_distance_eps)) {
+    if (flag_is_set(symm, PAINT_SYMM_Y) &&
+        (std::abs(positions[i].y) < transform_mirror_max_distance_eps))
+    {
       translations[i].y = 0.0f;
     }
-    if ((symm & PAINT_SYMM_Z) && (std::abs(positions[i].z) < transform_mirror_max_distance_eps)) {
+    if (flag_is_set(symm, PAINT_SYMM_Z) &&
+        (std::abs(positions[i].z) < transform_mirror_max_distance_eps))
+    {
       translations[i].z = 0.0f;
     }
   }
@@ -333,15 +334,14 @@ static void transform_node_bmesh(const Sculpt &sd,
   apply_translations(translations, verts);
 }
 
-static void sculpt_transform_all_vertices(const Depsgraph &depsgraph, const Sculpt &sd, Object &ob)
+static void sculpt_transform_all_vertices_mats(const Depsgraph &depsgraph,
+                                               const Sculpt &sd,
+                                               Object &ob,
+                                               const std::array<float4x4, 8> &transform_mats)
 {
   undo::restore_position_from_undo_step(depsgraph, ob);
 
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
-
-  std::array<float4x4, 8> transform_mats = transform_matrices_init(
-      ss, symm, ss.filter_cache->transform_displacement_mode);
 
   /* Regular transform applies all symmetry passes at once as it is split by symmetry areas
    * (each vertex can only be transformed once by the transform matrix of its area). */
@@ -552,19 +552,18 @@ static void elastic_transform_node_bmesh(const Sculpt &sd,
   apply_translations(translations, verts);
 }
 
-static void transform_radius_elastic(const Depsgraph &depsgraph,
-                                     const Sculpt &sd,
-                                     Object &ob,
-                                     const float transform_radius)
+static void transform_radius_elastic_pass(const Depsgraph &depsgraph,
+                                          const Sculpt &sd,
+                                          Object &ob,
+                                          const float transform_radius,
+                                          const float3 &pivot_pos,
+                                          const float4x4 &step_delta)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   BLI_assert(ss.filter_cache->transform_displacement_mode ==
              TransformDisplacementMode::Incremental);
 
   const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
-
-  std::array<float4x4, 8> transform_mats = transform_matrices_init(
-      ss, symm, ss.filter_cache->transform_displacement_mode);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const IndexMask &node_mask = ss.filter_cache->node_mask;
@@ -586,10 +585,13 @@ static void transform_radius_elastic(const Depsgraph &depsgraph,
       continue;
     }
 
-    const float3 elastic_transform_pivot = symmetry_flip(ss.pivot_pos, symmpass);
+    const float3 elastic_transform_pivot = symmetry_flip(pivot_pos, symmpass);
 
-    const int symm_area = get_vertex_symm_area(elastic_transform_pivot);
-    float4x4 elastic_transform_mat = transform_mats[symm_area];
+    const float4x4 elastic_transform_mat = conjugate_by_reflection(
+        step_delta,
+        flag_is_set(symmpass, PAINT_SYMM_X),
+        flag_is_set(symmpass, PAINT_SYMM_Y),
+        flag_is_set(symmpass, PAINT_SYMM_Z));
     switch (pbvh.type()) {
       case bke::pbvh::Type::Mesh: {
         MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
@@ -665,56 +667,57 @@ static void transform_radius_elastic(const Depsgraph &depsgraph,
   pbvh.flush_bounds_to_parents();
 }
 
-void update_modal_transform(bContext *C, Object &ob)
+static float calc_elastic_transform_radius(bContext *C,
+                                           Depsgraph *depsgraph,
+                                           const Sculpt &sd,
+                                           const float3 &init_pivot_pos)
+{
+  const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
+  if (BKE_brush_use_locked_size(&sd.paint, &brush)) {
+    return BKE_brush_unprojected_radius_get(&sd.paint, &brush);
+  }
+  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  return paint_calc_object_space_radius(
+      vc, init_pivot_pos, BKE_brush_radius_get(&sd.paint, &brush));
+}
+
+void transform_update_from_delta(bContext *C,
+                                 Object &ob,
+                                 const float4x4 &total_delta,
+                                 const float4x4 &step_delta,
+                                 const float3 &init_pivot_pos,
+                                 const float3 &curr_pivot_pos)
 {
   ToolSettings &ts = *CTX_data_tool_settings(C);
   Sculpt &sd = *(ts.sculpt);
-  SculptSession &ss = *ob.runtime->sculpt_session;
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
-  if ((ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) == 0) {
-    vert_random_access_ensure(ob);
-    BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  vert_random_access_ensure(ob);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
-    switch (sd.transform_mode) {
-      case SCULPT_TRANSFORM_MODE_ALL_VERTICES: {
-        sculpt_transform_all_vertices(*depsgraph, sd, ob);
-        break;
-      }
-      case SCULPT_TRANSFORM_MODE_RADIUS_ELASTIC: {
-        const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
-        float transform_radius;
-
-        if (BKE_brush_use_locked_size(&sd.paint, &brush)) {
-          transform_radius = BKE_brush_unprojected_radius_get(&sd.paint, &brush);
-        }
-        else {
-          ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-
-          transform_radius = paint_calc_object_space_radius(
-              vc, ss.init_pivot_pos, BKE_brush_radius_get(&sd.paint, &brush));
-        }
-
-        transform_radius_elastic(*depsgraph, sd, ob, transform_radius);
-        break;
-      }
+  switch (sd.transform_mode) {
+    case SCULPT_TRANSFORM_MODE_ALL_VERTICES: {
+      const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
+      const std::array<float4x4, 8> transform_mats = transform_matrices_from_delta(
+          total_delta, init_pivot_pos, symm);
+      sculpt_transform_all_vertices_mats(*depsgraph, sd, ob, transform_mats);
+      break;
+    }
+    case SCULPT_TRANSFORM_MODE_RADIUS_ELASTIC: {
+      const float transform_radius = calc_elastic_transform_radius(
+          C, depsgraph, sd, init_pivot_pos);
+      transform_radius_elastic_pass(
+          *depsgraph, sd, ob, transform_radius, curr_pivot_pos, step_delta);
+      break;
     }
   }
-  else {
-    /* Intentional no-op */
-  }
 
-  copy_v3_v3(ss.prev_pivot_pos, ss.pivot_pos);
-  copy_v4_v4(ss.prev_pivot_rot, ss.pivot_rot);
-  copy_v3_v3(ss.prev_pivot_scale, ss.pivot_scale);
-
-  if ((ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) == 0) {
-    flush_update_step(C, UpdateType::Position);
-  }
+  flush_update_step(C, UpdateType::Position);
 }
 
-void cancel_modal_transform(bContext *C, Object &ob)
+void transform_cancel(bContext *C, Object &ob)
 {
+  SculptSession &ss = *ob.runtime->sculpt_session;
   /* Canceling "Elastic" transforms (due to its #TransformDisplacementMode::Incremental nature),
    * requires restoring positions from undo. For "All Vertices" there is no benefit in using the
    * transform system to update to original positions either. */
@@ -724,21 +727,23 @@ void cancel_modal_transform(bContext *C, Object &ob)
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   bke::pbvh::update_normals(depsgraph, ob, pbvh);
   pbvh.update_bounds(depsgraph, ob);
+
+  MEM_delete(ss.filter_cache);
+  ss.filter_cache = nullptr;
+  undo::push_cancel();
+  flush_update_done(C, ob, UpdateType::Position);
 }
 
-void end_transform(bContext *C, Object &ob)
+void transform_end(bContext *C, Object &ob)
 {
-  ToolSettings &ts = *CTX_data_tool_settings(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
-  /* Pivot only transformations don't push undo steps */
-  if (ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) {
-    BLI_assert(ss.filter_cache == nullptr);
-    finish_pivot_change(C, ob);
-    return;
-  }
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
   MEM_delete(ss.filter_cache);
   ss.filter_cache = nullptr;
   undo::push_end(ob);
+  if (Paint *paint = BKE_paint_get_active_from_context(C)) {
+    bke::paint::stroke_set_location(*paint, bke::paint::pivot_pos_get(mesh));
+  }
   flush_update_done(C, ob, UpdateType::Position);
 }
 
@@ -1117,6 +1122,7 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
 {
   Object &ob = *CTX_data_active_object(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
 
@@ -1130,33 +1136,38 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
 
   BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
+  const float3 init_pivot_pos = bke::paint::pivot_pos_get(mesh);
+  const math::Quaternion init_pivot_rot = bke::paint::pivot_rot_get(mesh);
+  float3 pivot_pos = init_pivot_pos;
   switch (mode) {
     case PivotPositionMode::Origin:
-      ss.pivot_pos = float3(0.0f);
+      pivot_pos = float3(0.0f);
       break;
     case PivotPositionMode::Unmasked:
-      ss.pivot_pos = average_unmasked_position(*depsgraph, ob, ss.pivot_pos, symm);
+      pivot_pos = average_unmasked_position(*depsgraph, ob, pivot_pos, symm);
       break;
     case PivotPositionMode::MaskBorder:
-      ss.pivot_pos = average_mask_border_position(*depsgraph, ob, ss.pivot_pos, symm);
+      pivot_pos = average_mask_border_position(*depsgraph, ob, pivot_pos, symm);
       break;
     case PivotPositionMode::ActiveVert: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
       if (cursor_geometry_info_update(C, mval, false)) {
-        ss.pivot_pos = ss.active_vert_position(*depsgraph, ob);
+        pivot_pos = ss.active_vert_position(*depsgraph, ob);
       }
       break;
     }
     case PivotPositionMode::CursorSurface: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
       if (std::optional<float3> stroke_location = stroke_get_location_bvh(C, mval, false)) {
-        ss.pivot_pos = *stroke_location;
+        pivot_pos = *stroke_location;
       }
       break;
     }
   }
 
-  finish_pivot_change(C, ob);
+  bke::paint::pivot_pos_set(mesh, pivot_pos);
+  transform_finish_pivot_only(
+      C, ob, init_pivot_pos, init_pivot_rot, op->type->name, /*force_undo=*/true);
 
   return OPERATOR_FINISHED;
 }
@@ -1181,6 +1192,22 @@ static bool set_pivot_position_poll_property(const bContext * /*C*/,
   return true;
 }
 
+static std::string enum_mode_description(const EnumPropertyItem *items, PointerRNA *ptr)
+{
+  const char *description = "";
+  if (RNA_enum_description(items, RNA_enum_get(ptr, "mode"), &description) && description) {
+    return TIP_(description);
+  }
+  return "";
+}
+
+static std::string set_pivot_position_get_description(bContext * /*C*/,
+                                                      wmOperatorType * /*ot*/,
+                                                      PointerRNA *ptr)
+{
+  return enum_mode_description(prop_sculpt_pivot_position_types, ptr);
+}
+
 void SCULPT_OT_set_pivot_position(wmOperatorType *ot)
 {
   ot->name = "Set Pivot Position";
@@ -1192,6 +1219,7 @@ void SCULPT_OT_set_pivot_position(wmOperatorType *ot)
   ot->poll = sculpt_mode_poll_view3d;
   ot->depends_on_cursor = set_pivot_depends_on_cursor;
   ot->poll_property = set_pivot_position_poll_property;
+  ot->get_description = set_pivot_position_get_description;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
   RNA_def_enum(ot->srna,
@@ -1219,6 +1247,95 @@ void SCULPT_OT_set_pivot_position(wmOperatorType *ot)
                 "Position of the mouse used for \"Surface\" and \"Active Vertex\" mode",
                 0.0f,
                 10000.0f);
+}
+
+enum class ResetTransformGizmoMode {
+  Rotation = 0,
+  WorldRotation = 1,
+  All = 2,
+};
+
+static EnumPropertyItem prop_reset_transform_gizmo_modes[] = {
+    {int(ResetTransformGizmoMode::Rotation),
+     "ROTATION",
+     0,
+     "Reset Rotation",
+     "Align the pivot orientation to the object's local axes"},
+    {int(ResetTransformGizmoMode::WorldRotation),
+     "WORLD_ROTATION",
+     0,
+     "Align to World",
+     "Align the pivot orientation to the world axes"},
+    {int(ResetTransformGizmoMode::All),
+     "ALL",
+     0,
+     "Reset Position and Rotation",
+     "Reset the pivot to the object origin and local axes"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static wmOperatorStatus reset_transform_gizmo_exec(bContext *C, wmOperator *op)
+{
+  Object &ob = *CTX_data_active_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const ResetTransformGizmoMode mode = ResetTransformGizmoMode(RNA_enum_get(op->ptr, "mode"));
+
+  const float3 init_pivot_pos = bke::paint::pivot_pos_get(mesh);
+  const math::Quaternion init_pivot_rot = bke::paint::pivot_rot_get(mesh);
+
+  switch (mode) {
+    case ResetTransformGizmoMode::Rotation:
+      bke::paint::pivot_rot_set(mesh, math::Quaternion::identity());
+      break;
+    case ResetTransformGizmoMode::WorldRotation: {
+      bool is_negative = false;
+      const float3x3 ortho_rot = orthonormalize_basis(float3x3(ob.object_to_world()),
+                                                      &is_negative);
+
+      float3x3 rot_local = math::transpose(ortho_rot);
+      if (is_negative) {
+        for (int col = 0; col < 3; col++) {
+          rot_local[col][2] = -rot_local[col][2];
+        }
+        rot_local[0] = -rot_local[0];
+      }
+      bke::paint::pivot_rot_set(mesh, math::to_quaternion(rot_local));
+      break;
+    }
+    case ResetTransformGizmoMode::All:
+      bke::paint::pivot_pos_set(mesh, float3(0.0f));
+      bke::paint::pivot_rot_set(mesh, math::Quaternion::identity());
+      break;
+  }
+
+  transform_finish_pivot_only(C, ob, init_pivot_pos, init_pivot_rot, op->type->name, true);
+  return OPERATOR_FINISHED;
+}
+
+static std::string reset_transform_gizmo_get_description(bContext * /*C*/,
+                                                         wmOperatorType * /*ot*/,
+                                                         PointerRNA *ptr)
+{
+  return enum_mode_description(prop_reset_transform_gizmo_modes, ptr);
+}
+
+void SCULPT_OT_reset_transform_gizmo(wmOperatorType *ot)
+{
+  ot->name = "Reset Transform Gizmo";
+  ot->idname = "SCULPT_OT_reset_transform_gizmo";
+  ot->description = "Reset the pivot position and/or orientation";
+
+  ot->exec = reset_transform_gizmo_exec;
+  ot->poll = sculpt_mode_poll_view3d;
+  ot->get_description = reset_transform_gizmo_get_description;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  RNA_def_enum(ot->srna,
+               "mode",
+               prop_reset_transform_gizmo_modes,
+               int(ResetTransformGizmoMode::Rotation),
+               "Mode",
+               "");
 }
 
 }  // namespace blender::ed::sculpt_paint

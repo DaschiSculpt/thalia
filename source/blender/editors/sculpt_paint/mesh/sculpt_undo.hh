@@ -20,6 +20,7 @@
 #include "BLI_implicit_sharing.hh"
 #include "BLI_index_mask_fwd.hh"
 #include "BLI_map.hh"
+#include "BLI_math_quaternion_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_mutex.hh"
 #include "BLI_span.hh"
@@ -115,34 +116,15 @@ struct SculptAttrRef {
   bool was_set;
 };
 
-/**
- * Full standalone snapshot of a mesh's base geometry + multires, used by operations that
- * replace topology wholesale (trim, symmetrize, apply-base) or replace/free `Mesh::multires`
- * (e.g. Delete Lower) rather than just diffing attribute values at a fixed topology. Unlike
- * `storage_undo::AttributeDiff`, this is not a delta: it owns an entire independent copy of
- * the mesh (including its own independent `Multiresolution`). It must be paired with a
- * `step_free` that releases `mesh` (see `free_snapshot`).
- */
 struct FullMeshSnapshot {
-  /* Is used for sanity check, helping with ensuring that two and only two
-   * geometry pushes happened in the undo stack. */
   bool is_initialized = false;
-
-  /* Owning. A standalone (no-main) Mesh duplicate, including its own independent
-   * `Multiresolution`. Freed in `step_free`. */
   Mesh *mesh = nullptr;
 };
 
-/* Duplicate `source` with an independent deep copy of `multires` (see impl notes in
- * sculpt_undo.cc: `BKE_mesh_copy_for_eval` alone would only alias it). */
 Mesh *full_mesh_duplicate_with_multires(const Mesh &source);
 
-/* Restore `object`'s mesh (and its `multires`, which may be null) to an independent copy of
- * `snapshot.mesh`. `snapshot` itself is left untouched so it can be replayed across further
- * undo/redo cycles. */
 void restore_full_mesh_snapshot(Object &object, const FullMeshSnapshot &snapshot);
 
-/* Release the mesh (and its owned `multires`) held by `snapshot`. */
 void free_snapshot(FullMeshSnapshot &snapshot);
 
 /* Approximate retained memory of `snapshot` for undo-stack limiting. */
@@ -207,10 +189,7 @@ struct StepData {
   float3 pivot_pos;
   float4 pivot_rot;
 
-  /* Geometry modification operations. */
-  /* Original geometry is stored before the modification and is restored from when undoing. */
   FullMeshSnapshot geometry_original;
-  /* Modified geometry is stored after the modification and is restored from when redoing. */
   FullMeshSnapshot geometry_modified;
 
   Mutex nodes_mutex;
@@ -285,9 +264,6 @@ namespace ed::sculpt_paint::storage_undo {
 enum class StorageTarget : int8_t {
   Top,
   Curr,
-  /* Base-mesh attribute storage. Only used as `AttributeDiff::origin` by the morph-delete
-   * path (never as a push target): a base-mesh snapshot and a stale curr-storage snapshot
-   * can share a name. */
   Base,
 };
 
@@ -301,10 +277,6 @@ struct AttributeDiff {
   Vector<int> blocks;
   Vector<std::byte> values;
 
-  /* Origin storage the values were captured from. Only the morph-delete path sets this: a
-   * base-mesh snapshot and a stale curr-storage snapshot can share a name (level switches
-   * never clear morph attributes), so vector membership alone cannot route the restore.
-   * Defaults to Curr; all other producers ignore it. */
   StorageTarget origin = StorageTarget::Curr;
 };
 
@@ -358,34 +330,24 @@ enum class StorageUndoOpType {
 
 namespace ed::sculpt_paint::undo {
 
-/**
- * Discriminates which payload of the unified sculpt undo step is valid.
- *
- * Phase 1 of the undo unification (see plan.md): both brush-stroke steps and
- * multires/layer/morph storage steps share a single `SculptUndoStep` allocated
- * under `BKE_UNDOSYS_TYPE_SCULPT`. The payloads stay specialized (PBVH nodes
- * for strokes, block diffs for storage) and both are constructed for every
- * step; only the payload selected by `kind` is ever read or written.
- */
 enum class SculptUndoStepKind : uint8_t {
   Stroke,
   Storage,
+  TransformToggle,
+};
+
+enum class TransformToggle : uint8_t {
+  PivotOnly = 0,
+  AlignToView = 1,
 };
 
 struct SculptUndoStep {
   UndoStep step;
   SculptUndoStepKind kind = SculptUndoStepKind::Stroke;
-
-  /* Stroke payload (valid when `kind == Stroke`). */
   StepData data;
-
-  /* Active color attribute at the start of this undo step. */
   SculptAttrRef active_color_start;
-
-  /* Active color attribute at the end of this undo step. */
   SculptAttrRef active_color_end;
 
-  /* Storage payload (valid when `kind == Storage`). */
   std::string object_name;
   storage_undo::StorageUndoOpType op_type = storage_undo::StorageUndoOpType::Subdivide;
   storage_undo::ObjectState state_before;
@@ -396,15 +358,16 @@ struct SculptUndoStep {
   Vector<storage_undo::AttributeDiff> curr_diffs;
   Vector<storage_undo::AttributeDiff> face_diffs;
   storage_undo::BaseColorBackup color_backup;
+
+  TransformToggle toggle_kind = TransformToggle::PivotOnly;
+  bool toggle_before = false;
+  bool toggle_after = false;
 };
 
 }  // namespace ed::sculpt_paint::undo
 
 namespace ed::sculpt_paint::storage_undo {
 
-/* Destroy the storage payload members of a unified step (defined in
- * sculpt_storage_undo.cc, where the member type names are in scope).
- * Called from the unified `step_free`. */
 void free_storage_payload(undo::SculptUndoStep &us);
 
 }  // namespace ed::sculpt_paint::storage_undo
@@ -440,6 +403,16 @@ void push_begin(const Scene &scene, Object &ob, const wmOperator *op);
  */
 void push_enter_sculpt_mode(const Scene &scene, Object &ob, const wmOperator *op);
 
+void push_pivot_from_init(Object &ob,
+                          const char *name,
+                          const float3 &init_pos,
+                          const math::Quaternion &init_rot);
+
+std::optional<bool> transform_toggle_get(const Scene &scene, TransformToggle toggle);
+void transform_toggle_apply(bContext *C, Scene &scene, TransformToggle toggle, bool value);
+void push_transform_toggle(
+    Object &ob, Scene &scene, TransformToggle toggle, bool before, bool after);
+
 /**
  * NOTE: #push_begin is preferred since `name`
  * must match operator name for redo panels to work.
@@ -448,17 +421,8 @@ void push_begin_ex(const Scene &scene, Object &ob, const char *name);
 void push_end(Object &ob);
 void push_end_ex(Object &ob, bool use_nested_undo);
 
-/**
- * Phase 2 of the undo unification (see plan.md): single shared helper that ensures the active
- * object is in sculpt mode before decoding any sculpt undo step (stroke or storage). Replaces
- * the duplicated sculpt-mode entry blocks previously in `sculpt_undo.cc` and
- * `sculpt_storage_undo.cc`.
- *
- * \param ob_name: object name (`object.id.name`) of the step being decoded, used to reject
- * steps that do not belong to the active object. May be empty to skip the check.
- * \return the active mesh object in sculpt mode, or nullptr when there is none (or on name
- * mismatch).
- */
+void push_cancel();
+
 Object *ensure_sculpt_mode_for_undo(bContext *C, Main *bmain, const std::string &ob_name);
 
 void restore_from_bmesh_enter_geometry(const StepData &step_data, Object &object);

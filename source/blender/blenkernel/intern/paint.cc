@@ -34,6 +34,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_color_c.hh"
 #include "BLI_math_matrix.hh"
+#include "BLI_math_quaternion.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_noise.hh"
 #include "BLI_string.hh"
@@ -1702,6 +1703,32 @@ void stroke_set_location(Paint &paint, float3 location)
   paint_runtime.average_stroke_accum = location;
   paint_runtime.average_stroke_counter = 1;
   paint_runtime.last_stroke_valid = true;
+}
+
+float3 pivot_pos_get(const Mesh &mesh)
+{
+  return float3(mesh.sculpt_pivot_pos);
+}
+
+void pivot_pos_set(Mesh &mesh, const float3 &pos)
+{
+  mesh.sculpt_pivot_pos[0] = pos.x;
+  mesh.sculpt_pivot_pos[1] = pos.y;
+  mesh.sculpt_pivot_pos[2] = pos.z;
+}
+
+math::Quaternion pivot_rot_get(const Mesh &mesh)
+{
+  return math::normalize(math::Quaternion(float4(mesh.sculpt_pivot_rot)));
+}
+
+void pivot_rot_set(Mesh &mesh, const math::Quaternion &rot)
+{
+  const math::Quaternion q = math::normalize(rot);
+  mesh.sculpt_pivot_rot[0] = q.w;
+  mesh.sculpt_pivot_rot[1] = q.x;
+  mesh.sculpt_pivot_rot[2] = q.y;
+  mesh.sculpt_pivot_rot[3] = q.z;
 }
 }  // namespace bke::paint
 

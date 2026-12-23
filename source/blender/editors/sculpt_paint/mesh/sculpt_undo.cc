@@ -75,7 +75,11 @@
 #include "DEG_depsgraph.hh"
 
 #include "WM_api.hh"
+#include "WM_message.hh"
 #include "WM_types.hh"
+
+#include "RNA_access.hh"
+#include "RNA_prototypes.hh"
 
 #include "ED_geometry.hh"
 #include "ED_object.hh"
@@ -309,7 +313,9 @@ size_t step_memory_size_get(UndoStep *step)
 
   SculptUndoStep *sculpt_step = reinterpret_cast<SculptUndoStep *>(step);
 
-  if (sculpt_step->kind == SculptUndoStepKind::Storage) {
+  if (sculpt_step->kind == SculptUndoStepKind::Storage ||
+      sculpt_step->kind == SculptUndoStepKind::TransformToggle)
+  {
     return sculpt_step->step.data_size;
   }
 
@@ -1385,22 +1391,24 @@ static void restore_list(bContext *C, Depsgraph *depsgraph, StepData &step_data)
     return;
   }
   SculptSession &ss = *object.runtime->sculpt_session;
-  bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(*depsgraph, object);
+  Mesh &mesh = *id_cast<Mesh *>(object.data);
 
-  /* Restore pivot. */
-  ss.pivot_pos = step_data.pivot_pos;
-  ss.pivot_rot = step_data.pivot_rot;
+  const float3 curr_pivot_pos = bke::paint::pivot_pos_get(mesh);
+  const float4 curr_pivot_rot = float4(bke::paint::pivot_rot_get(mesh));
+  bke::paint::pivot_pos_set(mesh, step_data.pivot_pos);
+  bke::paint::pivot_rot_set(mesh, math::Quaternion(step_data.pivot_rot));
+  step_data.pivot_pos = curr_pivot_pos;
+  step_data.pivot_rot = curr_pivot_rot;
+
+  if (step_data.type == Type::None && step_data.nodes.is_empty()) {
+    return;
+  }
 
   if (bmesh_restore(C, *depsgraph, step_data, object)) {
     return;
   }
 
-  /* Switching to sculpt mode does not push a particular type.
-   * See #124484. */
-  /* TODO: Add explicit type for switching into Sculpt Mode. */
-  if (step_data.type == Type::None && step_data.nodes.is_empty()) {
-    return;
-  }
+  bke::pbvh::Tree &pbvh = bke::object::pbvh_ensure(*depsgraph, object);
 
   const UndoMeshType type = get_undo_type(step_data, object);
 
@@ -2678,17 +2686,17 @@ static void save_common_data(Object &ob, SculptUndoStep *us)
     us->active_color_end.was_set = false;
   }
 
-  const SculptSession &ss = *ob.runtime->sculpt_session;
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
 
-  us->data.pivot_pos = ss.pivot_pos;
-  us->data.pivot_rot = ss.pivot_rot;
+  us->data.pivot_pos = bke::paint::pivot_pos_get(mesh);
+  us->data.pivot_rot = float4(bke::paint::pivot_rot_get(mesh));
 
   if (const KeyBlock *key = BKE_keyblock_from_object(&ob)) {
     us->data.active_shape_key_name = key->name;
   }
 }
 
-void push_begin_ex(const Scene & /*scene*/, Object &ob, const char *name)
+static SculptUndoStep *init_stroke_step(Object &ob, const char *name)
 {
   UndoStack *ustack = ED_undo_stack_get();
 
@@ -2703,12 +2711,17 @@ void push_begin_ex(const Scene & /*scene*/, Object &ob, const char *name)
   SculptUndoStep *us = reinterpret_cast<SculptUndoStep *>(
       BKE_undosys_step_push_init_with_type(ustack, C, name, BKE_UNDOSYS_TYPE_SCULPT));
   us->kind = SculptUndoStepKind::Stroke;
+  save_common_data(ob, us);
+  return us;
+}
+
+void push_begin_ex(const Scene & /*scene*/, Object &ob, const char *name)
+{
+  SculptUndoStep *us = init_stroke_step(ob, name);
 
   const SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
-
-  save_common_data(ob, us);
 
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
@@ -2738,20 +2751,109 @@ void push_begin(const Scene &scene, Object &ob, const wmOperator *op)
 
 void push_enter_sculpt_mode(const Scene & /*scene*/, Object &ob, const wmOperator *op)
 {
+  init_stroke_step(ob, op->type->name);
+}
+
+void push_pivot_from_init(Object &ob,
+                          const char *name,
+                          const float3 &init_pos,
+                          const math::Quaternion &init_rot)
+{
+  SculptUndoStep *us = init_stroke_step(ob, name);
+  us->data.pivot_pos = init_pos;
+  us->data.pivot_rot = float4(math::normalize(init_rot));
+  push_end(ob);
+}
+
+static const char *transform_toggle_undo_name(const TransformToggle toggle)
+{
+  switch (toggle) {
+    case TransformToggle::PivotOnly:
+      return "Toggle Transform Pivot";
+    case TransformToggle::AlignToView:
+      return "Toggle Align to View";
+  }
+  BLI_assert_unreachable();
+  return "Toggle Transform Option";
+}
+
+std::optional<bool> transform_toggle_get(const Scene &scene, const TransformToggle toggle)
+{
+  const ToolSettings *ts = scene.toolsettings;
+  if (ts == nullptr) {
+    return std::nullopt;
+  }
+  switch (toggle) {
+    case TransformToggle::PivotOnly:
+      return (ts->transform_flag & SCE_XFORM_SCULPT_PIVOT) != 0;
+    case TransformToggle::AlignToView:
+      if (ts->sculpt == nullptr) {
+        return std::nullopt;
+      }
+      return (ts->sculpt->flags & SCULPT_TRANSFORM_ALIGN_VIEW) != 0;
+  }
+  BLI_assert_unreachable();
+  return std::nullopt;
+}
+
+void transform_toggle_apply(bContext *C,
+                            Scene &scene,
+                            const TransformToggle toggle,
+                            const bool value)
+{
+  ToolSettings *ts = scene.toolsettings;
+  if (ts == nullptr) {
+    return;
+  }
+
+  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  switch (toggle) {
+    case TransformToggle::PivotOnly:
+      SET_FLAG_FROM_TEST(ts->transform_flag, value, SCE_XFORM_SCULPT_PIVOT);
+      WM_event_add_notifier(C, NC_SCENE | ND_TRANSFORM, &scene);
+      if (mbus != nullptr) {
+        WM_msg_publish_rna_prop(mbus, &scene.id, ts, ToolSettings, use_transform_data_pivot);
+      }
+      break;
+    case TransformToggle::AlignToView:
+      if (ts->sculpt == nullptr) {
+        return;
+      }
+      SET_FLAG_FROM_TEST(ts->sculpt->flags, value, SCULPT_TRANSFORM_ALIGN_VIEW);
+      WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, &scene);
+      if (mbus != nullptr) {
+        WM_msg_publish_rna_prop(mbus, &scene.id, ts->sculpt, Sculpt, use_transform_align_view);
+      }
+      break;
+  }
+}
+
+void push_transform_toggle(
+    Object &ob, Scene &scene, const TransformToggle toggle, const bool before, const bool after)
+{
   UndoStack *ustack = ED_undo_stack_get();
+  if (ustack == nullptr) {
+    return;
+  }
 
-  /* If possible, we need to tag the object and its geometry data as 'changed in the future' in
-   * the previous undo step if it's a memfile one. */
-  ED_undosys_stack_memfile_id_changed_tag(ustack, &ob.id);
-  ED_undosys_stack_memfile_id_changed_tag(ustack, ob.data);
+  wmWindowManager *wm = G_MAIN->wm.first();
+  if (wm == nullptr || wm->op_undo_depth != 0) {
+    return;
+  }
 
-  /* Special case, we never read from this. */
-  bContext *C = nullptr;
+  ED_undosys_stack_memfile_id_changed_tag(ustack, &scene.id);
 
-  SculptUndoStep *us = reinterpret_cast<SculptUndoStep *>(
-      BKE_undosys_step_push_init_with_type(ustack, C, op->type->name, BKE_UNDOSYS_TYPE_SCULPT));
-  us->kind = SculptUndoStepKind::Stroke;
-  save_common_data(ob, us);
+  SculptUndoStep *us = reinterpret_cast<SculptUndoStep *>(BKE_undosys_step_push_init_with_type(
+      ustack, nullptr, transform_toggle_undo_name(toggle), BKE_UNDOSYS_TYPE_SCULPT));
+  us->kind = SculptUndoStepKind::TransformToggle;
+  us->object_name = ob.id.name;
+  us->toggle_kind = toggle;
+  us->toggle_before = before;
+  us->toggle_after = after;
+
+  BKE_undosys_step_push(ustack, nullptr, nullptr, UndoEncodeHints::None);
+  BKE_undosys_stack_limit_steps_and_memory_defaults(ustack);
+  WM_file_tag_modified();
 }
 
 static size_t node_size_in_bytes(const Node &node)
@@ -2971,6 +3073,12 @@ static bool step_encode(bContext * /*C*/, Main *bmain, UndoStep *us_p)
     return true;
   }
 
+  if (us->kind == SculptUndoStepKind::TransformToggle) {
+    us->step.data_size = sizeof(SculptUndoStep);
+    us->step.is_applied = true;
+    return true;
+  }
+
   us->step.data_size = us->data.undo_size;
 
   if (us->data.type == Type::DyntopoEnd) {
@@ -2993,7 +3101,7 @@ static bool is_sculpt_step(const UndoStep *us)
 
 static const std::string &step_object_name(const SculptUndoStep *us)
 {
-  if (us->kind == SculptUndoStepKind::Storage) {
+  if (us->kind == SculptUndoStepKind::Storage || us->kind == SculptUndoStepKind::TransformToggle) {
     return us->object_name;
   }
   return us->data.object_name;
@@ -3063,6 +3171,11 @@ static void step_decode_undo_unified(bContext *C,
         BLI_assert(us_iter->step.is_applied == true);
         restore_list(C, depsgraph, us_iter->data);
       }
+      else if (us_iter->kind == SculptUndoStepKind::TransformToggle) {
+        if (Scene *scene = CTX_data_scene(C)) {
+          transform_toggle_apply(C, *scene, us_iter->toggle_kind, us_iter->toggle_before);
+        }
+      }
       else {
         if (storage_undo::step_needs_layer_notifier(*us_iter)) {
           r_need_layer_notifier = true;
@@ -3109,6 +3222,11 @@ static void step_decode_redo_unified(bContext *C,
         set_active_layer(C, &us_iter->active_color_end);
         BLI_assert(us_iter->step.is_applied == false);
         restore_list(C, depsgraph, us_iter->data);
+      }
+      else if (us_iter->kind == SculptUndoStepKind::TransformToggle) {
+        if (Scene *scene = CTX_data_scene(C)) {
+          transform_toggle_apply(C, *scene, us_iter->toggle_kind, us_iter->toggle_after);
+        }
       }
       else {
         if (storage_undo::step_needs_layer_notifier(*us_iter)) {
@@ -3184,6 +3302,19 @@ static void step_free(UndoStep *us_p)
   us->active_color_start.~SculptAttrRef();
   us->active_color_end.~SculptAttrRef();
   storage_undo::free_storage_payload(*us);
+}
+
+void push_cancel()
+{
+  UndoStack *ustack = ED_undo_stack_get();
+  if (ustack && ustack->step_init && ustack->step_init->type == BKE_UNDOSYS_TYPE_SCULPT &&
+      reinterpret_cast<SculptUndoStep *>(ustack->step_init)->kind == SculptUndoStepKind::Stroke)
+  {
+    UndoStep *us = ustack->step_init;
+    ustack->step_init = nullptr;
+    step_free(us);
+    MEM_delete(us);
+  }
 }
 
 void geometry_begin(const Scene &scene, Object &ob, const wmOperator *op)

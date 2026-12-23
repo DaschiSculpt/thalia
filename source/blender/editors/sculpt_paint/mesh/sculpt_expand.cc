@@ -2693,7 +2693,8 @@ static void reposition_pivot(bContext *C, Object &ob, Cache &expand_cache)
   }
 
   if (total > 0) {
-    ss.pivot_pos = float3(average / total);
+    Mesh &mesh = *id_cast<Mesh *>(ob.data);
+    bke::paint::pivot_pos_set(mesh, float3(average / total));
   }
 
   WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);

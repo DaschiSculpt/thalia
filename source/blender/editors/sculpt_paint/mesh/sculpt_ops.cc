@@ -1619,6 +1619,10 @@ void operatortypes_sculpt()
   WM_operatortype_append(filter::SCULPT_OT_mesh_filter);
   WM_operatortype_append(mask::SCULPT_OT_mask_filter);
   WM_operatortype_append(SCULPT_OT_set_pivot_position);
+  WM_operatortype_append(SCULPT_OT_reset_transform_gizmo);
+  WM_operatortype_append(SCULPT_OT_transform_header_action);
+  WM_operatortype_append(SCULPT_OT_transform_toggle);
+  WM_operatortype_append(SCULPT_OT_transform);
   WM_operatortype_append(face_set::SCULPT_OT_face_sets_create);
   WM_operatortype_append(face_set::SCULPT_OT_face_set_change_visibility);
   WM_operatortype_append(face_set::SCULPT_OT_face_sets_randomize_colors);
